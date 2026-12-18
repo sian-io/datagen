@@ -5,7 +5,7 @@ This document serves as an incremental execution guide for the engineering agent
 **General Implementation Rules:**
 1. **Pure Go (no CGO):** All dependencies (including Parquet and Kafka) must compile with `CGO_ENABLED=0`.
 2. **Strict decoupling:** Packages under `internal/engine`, `internal/preset`, `internal/chaos`, and `internal/sink` must **never** import `internal/tui` or `internal/cli`.
-3. **Determinism first:** Never use global `math/rand` or `time.Now()` directly inside generators; accept `*rand.Rand` (from `math/rand/v2`) and `now time.Time` as parameters.
+3. **Determinism first:** Never use global `math/rand` or `time.Now()` directly inside generators; accept `*rand.Rand` (from `math/rand/v2`) and `now time.Time` as parameters. Use `encoding/json/v2` for JSON serialization, passing `json.Deterministic(true)` whenever marshaling maps or determinism-hashed records.
 4. **Phase-gated validation:** Proceed to the next phase only after `go test ./...` and `go vet ./...` pass with zero errors.
 
 ---
@@ -16,7 +16,7 @@ This document serves as an incremental execution guide for the engineering agent
 
 ### Tasks
 1. **Module bootstrap:**
-   * Initialize `go.mod` (Go 1.23+), `Makefile` (`build`, `test`, `bench`, `lint`), and directory layout (`cmd/datagen`, `internal/...`).
+   * Initialize `go.mod` (Go 1.27+), `Makefile` (`build`, `test`, `bench`, `lint`), and directory layout (`cmd/datagen`, `internal/...`).
 2. **Configuration (`internal/config/config.go`):**
    * Define `Config`, `OutputConfig`, and `ChaosConfig` structs along with a `Validate() error` method.
    * Provide sensible defaults (`workers = runtime.NumCPU()`, random `seed` when omitted).
@@ -31,7 +31,7 @@ This document serves as an incremental execution guide for the engineering agent
    * `corrupt.go`: Injects `null` into critical fields according to `NullRate`.
 6. **Batch Engine & Local Sinks (`internal/engine/runner.go`, `internal/engine/metrics.go`, `internal/sink/file/`):**
    * Worker pool partitioned into fixed blocks (e.g., 10,000 rows/block) to preserve determinism regardless of `--workers`.
-   * `ndjson` and `csv` writers backed by `bufio.Writer` with optional `gzip`/`zstd` compression.
+   * `ndjson` (`encoding/json/v2` with `json.MarshalWrite`) and `csv` writers backed by `bufio.Writer` with optional `gzip`/`zstd` compression.
 7. **CLI (`internal/cli/root.go`, `cmd/datagen/main.go`):**
    * `datagen run` command built with Cobra exposing flags for mode, preset, row count, format, output target, seed, and chaos options.
 
@@ -84,7 +84,7 @@ This document serves as an incremental execution guide for the engineering agent
    * `http/`: HTTP client with micro-batching (`--http-batch-size`), configurable timeout, and custom headers.
    * `kafka/`: Producer using `github.com/twmb/franz-go` with configurable partition keys (`event_id`, `device_id`, or `user_id`).
 3. **Packaging & Integration Tests:**
-   * Create a multi-stage `Dockerfile` (`golang:1.23-alpine` → `gcr.io/distroless/static-debian12`).
+   * Create a multi-stage `Dockerfile` (`golang:1.27-alpine` → `gcr.io/distroless/static-debian12`).
    * Create `docker-compose.test.yml` (MinIO + Redpanda) to validate network sinks locally.
 
 ### Phase 3 Acceptance Criteria

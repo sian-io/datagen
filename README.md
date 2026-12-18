@@ -38,7 +38,7 @@ CLI / YAML (Cobra) ──────┘                    │
 
 ## Installation & Build
 
-Prerequisites: **Go 1.23+**.
+Prerequisites: **Go 1.27+** (required for `encoding/json/v2`).
 
 ```bash
 git clone https://github.com/your-username/datagen.git
