@@ -1,0 +1,127 @@
+package cli
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestRunCmd_FlagParsingAndSeedZero(t *testing.T) {
+	dir := t.TempDir()
+	out1 := filepath.Join(dir, "a.ndjson")
+	out2 := filepath.Join(dir, "b.ndjson")
+
+	for _, out := range []string{out1, out2} {
+		cmd := NewRootCmd()
+		cmd.SetArgs([]string{
+			"run",
+			"--mode", "batch",
+			"--preset", "iot",
+			"--rows", "10",
+			"--format", "ndjson",
+			"--output", out,
+			"--seed", "0",
+		})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("cmd.Execute failed: %v", err)
+		}
+	}
+
+	b1, err := os.ReadFile(out1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err := os.ReadFile(out2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha256.Sum256(b1) != sha256.Sum256(b2) {
+		t.Fatal("expected deterministic identical output for explicit --seed 0")
+	}
+	if count := countJSONLines(t, out1); count != 10 {
+		t.Fatalf("expected 10 valid JSON lines, got %d", count)
+	}
+}
+
+func TestRunCmd_Phase1EndToEnd100kUnder2s(t *testing.T) {
+	dir := t.TempDir()
+	out1 := filepath.Join(dir, "iot1.ndjson")
+	out2 := filepath.Join(dir, "iot2.ndjson")
+
+	start := time.Now()
+	cmd1 := NewRootCmd()
+	cmd1.SetArgs([]string{
+		"run",
+		"--mode", "batch",
+		"--preset", "iot",
+		"--rows", "100000",
+		"--format", "ndjson",
+		"--output", out1,
+		"--seed", "42",
+	})
+	if err := cmd1.Execute(); err != nil {
+		t.Fatalf("run 1 failed: %v", err)
+	}
+	elapsed := time.Since(start)
+	t.Logf("CLI 100k IoT NDJSON took %v (race=%v)", elapsed, raceEnabled)
+	if !raceEnabled && elapsed >= 2*time.Second {
+		t.Fatalf("CLI 100k took %v (expected < 2s)", elapsed)
+	}
+
+	cmd2 := NewRootCmd()
+	cmd2.SetArgs([]string{
+		"run",
+		"--mode", "batch",
+		"--preset", "iot",
+		"--rows", "100000",
+		"--format", "ndjson",
+		"--output", out2,
+		"--seed", "42",
+	})
+	if err := cmd2.Execute(); err != nil {
+		t.Fatalf("run 2 failed: %v", err)
+	}
+
+	if count := countJSONLines(t, out1); count != 100_000 {
+		t.Fatalf("expected 100000 JSON lines, got %d", count)
+	}
+	b1, err := os.ReadFile(out1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err := os.ReadFile(out2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha256.Sum256(b1) != sha256.Sum256(b2) {
+		t.Fatal("expected identical SHA-256 across repeat runs with --seed 42")
+	}
+}
+
+func countJSONLines(t *testing.T, path string) int {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	count := 0
+	for scanner.Scan() {
+		var obj map[string]any
+		if err := json.Unmarshal(scanner.Bytes(), &obj); err != nil {
+			t.Fatalf("line %d invalid JSON: %v", count+1, err)
+		}
+		count++
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
