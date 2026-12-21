@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -82,7 +83,13 @@ func TestValidate_RejectsInvalidCombinations(t *testing.T) {
 		{"negative rows", func(c *Config) { c.Rows = -1 }},
 		{"zero rows batch", func(c *Config) { c.Rows = 0 }},
 		{"dup rate > 1", func(c *Config) { c.Chaos.DuplicateRate = 1.5 }},
+		{"dup rate NaN", func(c *Config) { c.Chaos.DuplicateRate = math.NaN() }},
 		{"null rate < 0", func(c *Config) { c.Chaos.NullRate = -0.1 }},
+		{"null rate +Inf", func(c *Config) { c.Chaos.NullRate = math.Inf(1) }},
+		{"stream rate NaN", func(c *Config) { c.Mode = "stream"; c.Rate = math.NaN(); c.Output.Sink = "stdout" }},
+		{"stream rate +Inf", func(c *Config) { c.Mode = "stream"; c.Rate = math.Inf(1); c.Output.Sink = "stdout" }},
+		{"spike mult NaN", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = time.Minute; c.Chaos.SpikeMult = math.NaN(); c.Chaos.SpikeDur = 5 * time.Second }},
+		{"spike mult +Inf", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = time.Minute; c.Chaos.SpikeMult = math.Inf(1); c.Chaos.SpikeDur = 5 * time.Second }},
 		{"late rate without delay", func(c *Config) { c.Chaos.LateRate = 0.05; c.Chaos.LateMaxDelay = 0 }},
 		{"parquet with gzip", func(c *Config) { c.Output.Format = "parquet"; c.Output.Compression = "gzip" }},
 		{"csv with snappy", func(c *Config) { c.Output.Format = "csv"; c.Output.Compression = "snappy" }},

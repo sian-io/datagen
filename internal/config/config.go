@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"time"
@@ -138,8 +139,8 @@ func (c Config) Validate() error {
 			return errors.New("rows must be > 0 in batch mode")
 		}
 	case "stream":
-		if c.Rate <= 0 {
-			return errors.New("rate must be > 0 in stream mode")
+		if math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 {
+			return errors.New("rate must be finite and > 0 in stream mode")
 		}
 	default:
 		return fmt.Errorf("invalid mode %q (must be batch or stream)", c.Mode)
@@ -169,8 +170,8 @@ func (c Config) Validate() error {
 	}
 
 	if c.Chaos.SpikeEvery > 0 {
-		if c.Chaos.SpikeMult <= 1 {
-			return errors.New("spike_mult must be > 1 when spike_every > 0")
+		if math.IsNaN(c.Chaos.SpikeMult) || math.IsInf(c.Chaos.SpikeMult, 0) || c.Chaos.SpikeMult <= 1 {
+			return errors.New("spike_mult must be finite and > 1 when spike_every > 0")
 		}
 		if c.Chaos.SpikeDur <= 0 {
 			return errors.New("spike_dur must be > 0 when spike_every > 0")
@@ -231,7 +232,7 @@ func (c Config) Validate() error {
 }
 
 func validateRate(name string, v float64) error {
-	if v < 0 || v > 1 {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
 		return fmt.Errorf("%s must be between 0 and 1, got %v", name, v)
 	}
 	return nil

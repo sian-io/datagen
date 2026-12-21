@@ -24,11 +24,14 @@ import (
 )
 
 type memSink struct {
-	events  []preset.Event
-	failAt  int
-	failErr error
-	flushed atomic.Bool
-	closed  atomic.Bool
+	events   []preset.Event
+	failAt   int
+	failErr  error
+	flushErr error
+	closeErr error
+	bytes    atomic.Int64
+	flushed  atomic.Bool
+	closed   atomic.Bool
 }
 
 func (m *memSink) Write(ev preset.Event) error {
@@ -41,12 +44,17 @@ func (m *memSink) Write(ev preset.Event) error {
 
 func (m *memSink) Flush() error {
 	m.flushed.Store(true)
-	return nil
+	m.bytes.Store(int64(len(m.events) * 100))
+	return m.flushErr
 }
 
 func (m *memSink) Close() error {
 	m.closed.Store(true)
-	return nil
+	return m.closeErr
+}
+
+func (m *memSink) BytesWritten() int64 {
+	return m.bytes.Load()
 }
 
 type discardSink struct{}
@@ -210,6 +218,127 @@ func TestBatchRunner_CancellationAndSinkError(t *testing.T) {
 			t.Fatal("expected Flush and Close on sink error")
 		}
 	})
+}
+
+func TestBatchRunner_FlushAndCloseErrorsPropagated(t *testing.T) {
+	newCfg := func() config.Config {
+		cfg := config.DefaultConfig()
+		cfg.Rows = 10
+		cfg.Workers = 1
+		cfg.Seed = 42
+		cfg.SeedSet = true
+		cfg.ResolveDefaults()
+		return cfg
+	}
+
+	t.Run("flush error", func(t *testing.T) {
+		flushErr := errors.New("flush failed")
+		ms := &memSink{flushErr: flushErr}
+		r := engine.NewBatchRunner(
+			newCfg(),
+			func(uint64) preset.Generator { return iot.New(5, 42) },
+			func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+			ms,
+			engine.NewMetrics(10, time.Now()),
+		)
+		if err := r.Run(context.Background()); !errors.Is(err, flushErr) {
+			t.Fatalf("expected %v, got %v", flushErr, err)
+		}
+	})
+
+	t.Run("close error", func(t *testing.T) {
+		closeErr := errors.New("close failed")
+		ms := &memSink{closeErr: closeErr}
+		r := engine.NewBatchRunner(
+			newCfg(),
+			func(uint64) preset.Generator { return iot.New(5, 42) },
+			func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+			ms,
+			engine.NewMetrics(10, time.Now()),
+		)
+		if err := r.Run(context.Background()); !errors.Is(err, closeErr) {
+			t.Fatalf("expected %v, got %v", closeErr, err)
+		}
+	})
+
+	t.Run("write error takes precedence over flush error", func(t *testing.T) {
+		writeErr := errors.New("write failed")
+		flushErr := errors.New("flush failed")
+		ms := &memSink{failAt: 2, failErr: writeErr, flushErr: flushErr}
+		r := engine.NewBatchRunner(
+			newCfg(),
+			func(uint64) preset.Generator { return iot.New(5, 42) },
+			func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+			ms,
+			engine.NewMetrics(10, time.Now()),
+		)
+		if err := r.Run(context.Background()); !errors.Is(err, writeErr) {
+			t.Fatalf("expected %v, got %v", writeErr, err)
+		}
+	})
+}
+
+func TestBatchRunner_MetricsBytesUpdatedAfterFlush(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Rows = 10
+	cfg.Workers = 1
+	cfg.Seed = 42
+	cfg.SeedSet = true
+	cfg.ResolveDefaults()
+
+	ms := &memSink{}
+	metrics := engine.NewMetrics(10, time.Now())
+	r := engine.NewBatchRunner(
+		cfg,
+		func(uint64) preset.Generator { return iot.New(5, 42) },
+		func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+		ms,
+		metrics,
+	)
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := metrics.Snapshot(time.Now()).Bytes; got != 1000 {
+		t.Fatalf("expected Bytes=1000 after deferred Flush, got %d", got)
+	}
+}
+
+func TestBatchRunner_BoundedPendingBackpressure(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Rows = 80_000
+	cfg.Workers = 2
+	cfg.Seed = 42
+	cfg.SeedSet = true
+	cfg.ResolveDefaults()
+
+	var maxDispatched atomic.Uint64
+	var seenWhenBlock0Done atomic.Uint64
+
+	r := engine.NewBatchRunner(
+		cfg,
+		func(blockID uint64) preset.Generator {
+			for {
+				cur := maxDispatched.Load()
+				if blockID <= cur || maxDispatched.CompareAndSwap(cur, blockID) {
+					break
+				}
+			}
+			if blockID == 0 {
+				time.Sleep(40 * time.Millisecond)
+				seenWhenBlock0Done.Store(maxDispatched.Load())
+			}
+			return iot.New(10, 42)
+		},
+		func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+		discardSink{},
+		engine.NewMetrics(cfg.Rows, time.Now()),
+	)
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := seenWhenBlock0Done.Load(); got > 4 {
+		t.Fatalf("expected bounded dispatch window <= 4 while block 0 stalled, got max blockID=%d", got)
+	}
 }
 
 func TestCoreDecoupling_NoUIOrCLIImports(t *testing.T) {

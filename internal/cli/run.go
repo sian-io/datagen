@@ -41,6 +41,10 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 		return chaos.NewFromConfig(cfg.Chaos, criticalFields)
 	}
 
+	if cfg.Mode != "batch" {
+		return fmt.Errorf("mode %q is not implemented yet", cfg.Mode)
+	}
+
 	if cfg.Output.Sink != "file" {
 		return fmt.Errorf("sink %q is not implemented yet", cfg.Output.Sink)
 	}
@@ -57,11 +61,6 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 	}
 	if err != nil {
 		return err
-	}
-
-	if cfg.Mode != "batch" {
-		_ = out.Close()
-		return fmt.Errorf("mode %q is not implemented yet", cfg.Mode)
 	}
 
 	if metrics == nil {

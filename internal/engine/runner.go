@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sian-io/datagen/internal/chaos"
@@ -48,21 +49,26 @@ type blockResult struct {
 	delta   chaos.StatsDelta
 }
 
-func (r *BatchRunner) Run(ctx context.Context) error {
-	var firstErr error
+func (r *BatchRunner) Run(ctx context.Context) (firstErr error) {
 	recordErr := func(err error) {
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
 
+	bc, hasByteCounter := r.out.(sink.ByteCounter)
+
 	defer func() {
 		recordErr(r.out.Flush())
 		recordErr(r.out.Close())
+		if r.metrics != nil && hasByteCounter {
+			r.metrics.SetBytes(bc.BytesWritten())
+		}
 	}()
 
 	if err := ctx.Err(); err != nil {
-		return err
+		recordErr(err)
+		return firstErr
 	}
 
 	if r.cfg.Rows <= 0 {
@@ -87,7 +93,9 @@ func (r *BatchRunner) Run(ctx context.Context) error {
 
 	jobs := make(chan uint64, workers)
 	results := make(chan blockResult, workers)
-	bc, hasByteCounter := r.out.(sink.ByteCounter)
+	window := uint64(max(2*workers, 2))
+	var nextBlock atomic.Uint64
+	advanceCh := make(chan struct{}, 1)
 
 	var wg sync.WaitGroup
 	for range workers {
@@ -117,6 +125,13 @@ func (r *BatchRunner) Run(ctx context.Context) error {
 	go func() {
 		defer close(jobs)
 		for blockID := range numBlocks {
+			for blockID >= nextBlock.Load()+window {
+				select {
+				case <-advanceCh:
+				case <-runCtx.Done():
+					return
+				}
+			}
 			select {
 			case jobs <- blockID:
 			case <-runCtx.Done():
@@ -130,8 +145,8 @@ func (r *BatchRunner) Run(ctx context.Context) error {
 		close(results)
 	}()
 
-	pending := make(map[uint64]blockResult, workers)
-	var nextBlock uint64
+	pending := make(map[uint64]blockResult, window)
+	var curNext uint64
 
 	writeBlock := func(res blockResult) error {
 		for _, ev := range res.events {
@@ -161,7 +176,7 @@ func (r *BatchRunner) Run(ctx context.Context) error {
 	}
 
 loop:
-	for nextBlock < numBlocks {
+	for curNext < numBlocks {
 		select {
 		case <-runCtx.Done():
 			recordErr(runCtx.Err())
@@ -175,17 +190,22 @@ loop:
 			}
 			pending[res.blockID] = res
 			for {
-				blk, ready := pending[nextBlock]
+				blk, ready := pending[curNext]
 				if !ready {
 					break
 				}
-				delete(pending, nextBlock)
+				delete(pending, curNext)
 				if err := writeBlock(blk); err != nil {
 					recordErr(err)
 					cancelRun()
 					break loop
 				}
-				nextBlock++
+				curNext++
+				nextBlock.Store(curNext)
+				select {
+				case advanceCh <- struct{}{}:
+				default:
+				}
 			}
 		}
 	}
@@ -193,10 +213,6 @@ loop:
 	cancelRun()
 	// Drain workers cleanly before deferred Flush/Close.
 	for range results {
-	}
-
-	if r.metrics != nil && hasByteCounter {
-		r.metrics.SetBytes(bc.BytesWritten())
 	}
 
 	return firstErr

@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -99,6 +101,45 @@ func TestRunCmd_Phase1EndToEnd100kUnder2s(t *testing.T) {
 	}
 	if sha256.Sum256(b1) != sha256.Sum256(b2) {
 		t.Fatal("expected identical SHA-256 across repeat runs with --seed 42")
+	}
+}
+
+func TestRunCmd_UnimplementedModeNoOrphanFile(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "should-not-exist.csv")
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{
+		"run",
+		"--mode", "stream",
+		"--preset", "iot",
+		"--format", "csv",
+		"--output", outPath,
+	})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected error for unimplemented stream mode")
+	}
+	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
+		t.Fatalf("expected no orphan file at %s, stat err=%v", outPath, err)
+	}
+}
+
+func TestRunCmd_ContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	outPath := filepath.Join(t.TempDir(), "canceled.ndjson")
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{
+		"run",
+		"--mode", "batch",
+		"--preset", "iot",
+		"--rows", "1000",
+		"--format", "ndjson",
+		"--output", outPath,
+		"--seed", "42",
+	})
+	err := cmd.ExecuteContext(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }
 
