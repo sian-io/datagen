@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -51,6 +52,8 @@ func newRunCmd() *cobra.Command {
 	flagCfg := config.DefaultConfig()
 	var configPath string
 	var startTimeStr string
+	var httpURL string
+	var httpHeaders []string
 
 	cmd := &cobra.Command{
 		Use:   "run",
@@ -91,6 +94,36 @@ func newRunCmd() *cobra.Command {
 			}
 			if flags.Changed("output") {
 				cfg.Output.Target = flagCfg.Output.Target
+			}
+			if flags.Changed("sink") {
+				cfg.Output.Sink = flagCfg.Output.Sink
+			}
+			if flags.Changed("http-url") {
+				cfg.Output.Target = httpURL
+				if !flags.Changed("sink") {
+					cfg.Output.Sink = "http"
+				}
+			}
+			if flags.Changed("http-batch-size") {
+				cfg.Output.HTTPBatchSize = flagCfg.Output.HTTPBatchSize
+			}
+			if flags.Changed("http-timeout") {
+				cfg.Output.HTTPTimeout = flagCfg.Output.HTTPTimeout
+			}
+			if flags.Changed("http-header") {
+				hdrs := make(map[string]string, len(httpHeaders))
+				for _, raw := range httpHeaders {
+					var k, v string
+					var ok bool
+					if k, v, ok = strings.Cut(raw, "="); !ok {
+						k, v, ok = strings.Cut(raw, ":")
+					}
+					if !ok || strings.TrimSpace(k) == "" {
+						return fmt.Errorf("invalid --http-header %q (expected key=value or key: value)", raw)
+					}
+					hdrs[strings.TrimSpace(k)] = strings.TrimSpace(v)
+				}
+				cfg.Output.HTTPHeaders = hdrs
 			}
 			if flags.Changed("seed") {
 				cfg.Seed = flagCfg.Seed
@@ -157,9 +190,14 @@ func newRunCmd() *cobra.Command {
 	f.Int64Var(&flagCfg.Rows, "rows", flagCfg.Rows, "total rows to generate in batch mode")
 	f.Float64Var(&flagCfg.Rate, "rate", flagCfg.Rate, "target events per second in stream mode")
 	f.DurationVar(&flagCfg.Duration, "duration", flagCfg.Duration, "stream duration (e.g. 30s, 10m; 0 = run until canceled)")
+	f.StringVar(&flagCfg.Output.Sink, "sink", flagCfg.Output.Sink, "output sink (file, stdout, http, s3, kafka)")
 	f.StringVar(&flagCfg.Output.Format, "format", flagCfg.Output.Format, "output format (ndjson, csv, parquet)")
 	f.StringVar(&flagCfg.Output.Compression, "compression", flagCfg.Output.Compression, "compression codec (none, gzip, snappy, zstd)")
-	f.StringVar(&flagCfg.Output.Target, "output", flagCfg.Output.Target, "output file path")
+	f.StringVar(&flagCfg.Output.Target, "output", flagCfg.Output.Target, "output file path, s3:// URI, or URL")
+	f.StringVar(&httpURL, "http-url", "", "HTTP endpoint URL (implies --sink http)")
+	f.IntVar(&flagCfg.Output.HTTPBatchSize, "http-batch-size", flagCfg.Output.HTTPBatchSize, "events per HTTP POST micro-batch")
+	f.DurationVar(&flagCfg.Output.HTTPTimeout, "http-timeout", flagCfg.Output.HTTPTimeout, "HTTP client timeout")
+	f.StringArrayVar(&httpHeaders, "http-header", nil, "custom HTTP header (key=value or key: value, repeatable)")
 	f.Uint64Var(&flagCfg.Seed, "seed", flagCfg.Seed, "PRNG seed for deterministic output")
 	f.IntVar(&flagCfg.Workers, "workers", flagCfg.Workers, "number of worker goroutines")
 	f.StringVar(&startTimeStr, "start-time", "", "RFC3339 start timestamp anchor")

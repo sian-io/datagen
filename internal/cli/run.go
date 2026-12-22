@@ -13,6 +13,8 @@ import (
 	"github.com/sian-io/datagen/internal/preset/iot"
 	"github.com/sian-io/datagen/internal/sink"
 	"github.com/sian-io/datagen/internal/sink/file"
+	httpsink "github.com/sian-io/datagen/internal/sink/http"
+	"github.com/sian-io/datagen/internal/sink/stdout"
 	"github.com/sian-io/datagen/internal/tui"
 )
 
@@ -54,21 +56,31 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 		return chaos.NewFromConfig(cfg.Chaos, criticalFields)
 	}
 
-	if cfg.Output.Sink != "file" {
-		return fmt.Errorf("sink %q is not implemented yet", cfg.Output.Sink)
-	}
-
 	var out sink.Sink
 	var err error
-	switch cfg.Output.Format {
-	case "ndjson":
-		out, err = file.NewNDJSONSink(cfg.Output.Target, cfg.Output.Compression)
-	case "csv":
-		out, err = file.NewCSVSink(cfg.Output.Target, columns, cfg.Output.Compression)
-	case "parquet":
-		out, err = file.NewParquetSink(cfg.Output.Target, cfg.Preset, cfg.Output.Compression)
+	switch cfg.Output.Sink {
+	case "file":
+		switch cfg.Output.Format {
+		case "ndjson":
+			out, err = file.NewNDJSONSink(cfg.Output.Target, cfg.Output.Compression)
+		case "csv":
+			out, err = file.NewCSVSink(cfg.Output.Target, columns, cfg.Output.Compression)
+		case "parquet":
+			out, err = file.NewParquetSink(cfg.Output.Target, cfg.Preset, cfg.Output.Compression)
+		default:
+			return fmt.Errorf("format %q is not implemented yet", cfg.Output.Format)
+		}
+	case "stdout":
+		out = stdout.New(nil)
+	case "http":
+		out, err = httpsink.New(httpsink.Options{
+			URL:       cfg.Output.Target,
+			BatchSize: cfg.Output.HTTPBatchSize,
+			Timeout:   cfg.Output.HTTPTimeout,
+			Headers:   cfg.Output.HTTPHeaders,
+		})
 	default:
-		return fmt.Errorf("format %q is not implemented yet", cfg.Output.Format)
+		return fmt.Errorf("sink %q is not implemented yet", cfg.Output.Sink)
 	}
 	if err != nil {
 		return err
