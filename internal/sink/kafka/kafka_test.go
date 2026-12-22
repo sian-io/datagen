@@ -55,3 +55,17 @@ func TestKafkaMarshalRecord_PartitionKeysAndMalformed(t *testing.T) {
 		t.Fatalf("unexpected malformed record: key=%q val=%q", string(key), string(val))
 	}
 }
+
+func TestKafkaSink_WriteFailsFastOnPriorProduceError(t *testing.T) {
+	s := &KafkaSink{topic: "t", keyField: "event_id"}
+	s.recordErr(errTestProduce)
+	if err := s.Write(preset.Event{EventID: "e1"}); err != errTestProduce {
+		t.Fatalf("expected Write to fail fast with %v, got %v", errTestProduce, err)
+	}
+}
+
+var errTestProduce = testErr("broker rejected")
+
+type testErr string
+
+func (e testErr) Error() string { return string(e) }

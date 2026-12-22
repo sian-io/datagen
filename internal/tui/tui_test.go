@@ -138,3 +138,23 @@ func TestDashboardModel_StreamKeybindingsPAndS(t *testing.T) {
 		t.Fatalf("expected [SPIKE] badge in view, got:\n%s", dm.View().Content)
 	}
 }
+
+func TestWizardForm_SeedEmptyWhenUnset(t *testing.T) {
+	cfg := config.DefaultConfig()
+	form := NewWizardForm(&cfg)
+	if err := form.Init(); err != nil {
+		// Huh init may return nil or tea.Cmd; ignore nil check.
+		_ = err
+	}
+	if cfg.SeedSet {
+		t.Fatal("expected SeedSet to remain false when wizard starts with unset seed")
+	}
+	if got := initialSeedString(cfg); got != "" {
+		t.Fatalf("expected empty initial seed string when SeedSet=false, got %q", got)
+	}
+	cfg.Seed = 0
+	cfg.SeedSet = true
+	if got := initialSeedString(cfg); got != "0" {
+		t.Fatalf("expected \"0\" when SeedSet=true and Seed=0, got %q", got)
+	}
+}

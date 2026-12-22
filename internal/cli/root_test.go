@@ -259,6 +259,24 @@ func TestRootCmd_NonTTYReturnsClearError(t *testing.T) {
 	}
 }
 
+func TestParseHTTPHeader_FirstDelimiterWins(t *testing.T) {
+	k, v, err := parseHTTPHeader("X-Signature: sha256=deadbeef")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if k != "X-Signature" || v != "sha256=deadbeef" {
+		t.Fatalf("got key=%q val=%q", k, v)
+	}
+
+	k, v, err = parseHTTPHeader("X-Api-Key=abc:def")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if k != "X-Api-Key" || v != "abc:def" {
+		t.Fatalf("got key=%q val=%q", k, v)
+	}
+}
+
 func countJSONLines(t *testing.T, path string) int {
 	t.Helper()
 	f, err := os.Open(path)

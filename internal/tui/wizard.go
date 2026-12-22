@@ -10,6 +10,13 @@ import (
 	"github.com/sian-io/datagen/internal/config"
 )
 
+func initialSeedString(cfg config.Config) string {
+	if !cfg.SeedSet {
+		return ""
+	}
+	return strconv.FormatUint(cfg.Seed, 10)
+}
+
 func NewWizardForm(cfg *config.Config) *huh.Form {
 	rowsStr := strconv.FormatInt(cfg.Rows, 10)
 	rateStr := strconv.FormatFloat(cfg.Rate, 'f', -1, 64)
@@ -17,7 +24,7 @@ func NewWizardForm(cfg *config.Config) *huh.Form {
 	if cfg.Duration == 0 {
 		durStr = "30s"
 	}
-	seedStr := strconv.FormatUint(cfg.Seed, 10)
+	seedStr := initialSeedString(*cfg)
 	dupStr := strconv.FormatFloat(cfg.Chaos.DuplicateRate, 'f', -1, 64)
 	lateStr := strconv.FormatFloat(cfg.Chaos.LateRate, 'f', -1, 64)
 	nullStr := strconv.FormatFloat(cfg.Chaos.NullRate, 'f', -1, 64)

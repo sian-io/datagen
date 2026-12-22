@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -93,9 +94,14 @@ func (s *KafkaSink) popErr() error {
 	return err
 }
 
+const DefaultFlushTimeout = 30 * time.Second
+
 func (s *KafkaSink) Write(ev preset.Event) error {
 	if s.closed {
 		return os.ErrClosed
+	}
+	if err := s.popErr(); err != nil {
+		return err
 	}
 	key, val, err := MarshalRecord(ev, s.keyField)
 	if err != nil {
@@ -120,7 +126,9 @@ func (s *KafkaSink) Flush() error {
 	if s.closed {
 		return os.ErrClosed
 	}
-	if err := s.client.Flush(context.Background()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultFlushTimeout)
+	defer cancel()
+	if err := s.client.Flush(ctx); err != nil {
 		s.recordErr(err)
 	}
 	return s.popErr()
@@ -131,7 +139,9 @@ func (s *KafkaSink) Close() error {
 		return nil
 	}
 	s.closed = true
-	if err := s.client.Flush(context.Background()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultFlushTimeout)
+	defer cancel()
+	if err := s.client.Flush(ctx); err != nil {
 		s.recordErr(err)
 	}
 	s.client.Close()

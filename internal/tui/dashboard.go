@@ -169,16 +169,23 @@ func RunInteractive(ctx context.Context, runFn RunFunc, out io.Writer) error {
 	model := NewDashboardModel(cfg, metrics, cancel)
 	p := tea.NewProgram(model)
 
+	done := make(chan error, 1)
 	go func() {
 		err := runFn(runCtx, cfg, metrics, func(ctrl StreamControl) {
 			p.Send(ctrlMsg{ctrl: ctrl})
 		})
+		done <- err
 		p.Send(doneMsg{err: err})
 	}()
 
 	finalModel, err := p.Run()
+	cancel()
+	runErr := <-done
 	if err != nil {
 		return err
+	}
+	if runErr != nil {
+		return runErr
 	}
 	if dm, ok := finalModel.(DashboardModel); ok && dm.err != nil {
 		return dm.err

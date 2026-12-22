@@ -128,15 +128,11 @@ func newRunCmd() *cobra.Command {
 			if flags.Changed("http-header") {
 				hdrs := make(map[string]string, len(httpHeaders))
 				for _, raw := range httpHeaders {
-					var k, v string
-					var ok bool
-					if k, v, ok = strings.Cut(raw, "="); !ok {
-						k, v, ok = strings.Cut(raw, ":")
+					k, v, err := parseHTTPHeader(raw)
+					if err != nil {
+						return err
 					}
-					if !ok || strings.TrimSpace(k) == "" {
-						return fmt.Errorf("invalid --http-header %q (expected key=value or key: value)", raw)
-					}
-					hdrs[strings.TrimSpace(k)] = strings.TrimSpace(v)
+					hdrs[k] = v
 				}
 				cfg.Output.HTTPHeaders = hdrs
 			}
@@ -234,4 +230,17 @@ func newRunCmd() *cobra.Command {
 	f.DurationVar(&flagCfg.Chaos.SpikeDur, "chaos-spike-dur", flagCfg.Chaos.SpikeDur, "duration of each volume spike")
 
 	return cmd
+}
+
+func parseHTTPHeader(raw string) (string, string, error) {
+	idx := strings.IndexAny(raw, "=:")
+	if idx <= 0 {
+		return "", "", fmt.Errorf("invalid --http-header %q (expected key=value or key: value)", raw)
+	}
+	k := strings.TrimSpace(raw[:idx])
+	v := strings.TrimSpace(raw[idx+1:])
+	if k == "" {
+		return "", "", fmt.Errorf("invalid --http-header %q (expected key=value or key: value)", raw)
+	}
+	return k, v, nil
 }

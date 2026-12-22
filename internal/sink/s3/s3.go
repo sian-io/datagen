@@ -2,11 +2,11 @@ package s3
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -147,35 +147,35 @@ func (s *S3Sink) Close() error {
 	s.closed = true
 	defer os.Remove(s.tempPath)
 
-	var errs []error
 	if err := s.stage.Close(); err != nil {
-		errs = append(errs, err)
+		return fmt.Errorf("close staging file: %w", err)
 	}
 
 	f, err := os.Open(s.tempPath)
 	if err != nil {
-		return errors.Join(append(errs, fmt.Errorf("open staging file for upload: %w", err))...)
+		return fmt.Errorf("open staging file for upload: %w", err)
 	}
 	defer f.Close()
 
 	info, err := f.Stat()
 	if err != nil {
-		return errors.Join(append(errs, fmt.Errorf("stat staging file: %w", err))...)
+		return fmt.Errorf("stat staging file: %w", err)
 	}
 
-	_, err = s.client.PutObject(s.ctx, &awss3.PutObjectInput{
+	uploadCtx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), 2*time.Minute)
+	defer cancel()
+
+	_, err = s.client.PutObject(uploadCtx, &awss3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
 		Key:           aws.String(s.key),
 		Body:          f,
 		ContentLength: aws.Int64(info.Size()),
 	})
 	if err != nil {
-		errs = append(errs, fmt.Errorf("s3 PutObject s3://%s/%s: %w", s.bucket, s.key, err))
-	} else {
-		s.bytes.Store(info.Size())
+		return fmt.Errorf("s3 PutObject s3://%s/%s: %w", s.bucket, s.key, err)
 	}
-
-	return errors.Join(errs...)
+	s.bytes.Store(info.Size())
+	return nil
 }
 
 func (s *S3Sink) BytesWritten() int64 {

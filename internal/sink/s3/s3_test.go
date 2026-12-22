@@ -116,3 +116,75 @@ func TestS3Sink_PathStyleParquetUploadToMockServer(t *testing.T) {
 		t.Fatalf("expected BytesWritten > 0, got %d", s.BytesWritten())
 	}
 }
+
+type failingCloseSink struct {
+	err error
+}
+
+func (f failingCloseSink) Write(preset.Event) error { return nil }
+func (f failingCloseSink) Flush() error             { return nil }
+func (f failingCloseSink) Close() error             { return f.err }
+
+func TestS3Sink_CloseSkipsUploadOnStageCloseError(t *testing.T) {
+	uploaded := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		uploaded = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	s, err := New(context.Background(), Options{
+		URI:       "s3://raw-zone/iot/bad.ndjson",
+		Endpoint:  srv.URL,
+		Region:    "us-east-1",
+		Format:    "ndjson",
+		Preset:    "iot",
+		AccessKey: "k",
+		SecretKey: "s",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.stage = failingCloseSink{err: fmt.Errorf("stage close boom")}
+
+	if err := s.Close(); err == nil {
+		t.Fatal("expected error when stage.Close fails")
+	}
+	if uploaded {
+		t.Fatal("expected PutObject to be skipped when stage.Close fails")
+	}
+}
+
+func TestS3Sink_CloseUploadsEvenIfJobContextCanceled(t *testing.T) {
+	uploaded := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		uploaded = true
+		w.Header().Set("ETag", `"ok"`)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := New(ctx, Options{
+		URI:       "s3://raw-zone/iot/stream.ndjson",
+		Endpoint:  srv.URL,
+		Region:    "us-east-1",
+		Format:    "ndjson",
+		Preset:    "iot",
+		AccessKey: "k",
+		SecretKey: "s",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(preset.Event{EventID: "e1", EventTime: time.Now(), IngestedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := s.Close(); err != nil {
+		t.Fatalf("expected Close upload to succeed after job ctx cancel, got %v", err)
+	}
+	if !uploaded {
+		t.Fatal("expected PutObject to execute during graceful shutdown")
+	}
+}
