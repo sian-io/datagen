@@ -1,10 +1,13 @@
-.PHONY: build test bench lint
+.PHONY: build test test-integration bench lint
 
 build:
 	CGO_ENABLED=0 go build -o ./bin/datagen ./cmd/datagen
 
 test:
 	go test -race ./...
+
+test-integration:
+	go test -tags=integration -race ./internal/sink/s3 ./internal/sink/kafka
 
 bench:
 	go test -bench=. -benchmem ./...
