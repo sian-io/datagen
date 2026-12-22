@@ -34,23 +34,82 @@ func Execute() error {
 }
 
 func newRunCmd() *cobra.Command {
-	cfg := config.DefaultConfig()
+	flagCfg := config.DefaultConfig()
+	var configPath string
 	var startTimeStr string
 
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run a synthetic data generation job",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if cmd.Flags().Changed("seed") {
+			var cfg config.Config
+			var err error
+			if configPath != "" {
+				cfg, err = config.LoadYAML(configPath)
+				if err != nil {
+					return err
+				}
+			} else {
+				cfg = config.DefaultConfig()
+			}
+
+			flags := cmd.Flags()
+			if flags.Changed("mode") {
+				cfg.Mode = flagCfg.Mode
+			}
+			if flags.Changed("preset") {
+				cfg.Preset = flagCfg.Preset
+			}
+			if flags.Changed("rows") {
+				cfg.Rows = flagCfg.Rows
+			}
+			if flags.Changed("format") {
+				cfg.Output.Format = flagCfg.Output.Format
+			}
+			if flags.Changed("compression") {
+				cfg.Output.Compression = flagCfg.Output.Compression
+			}
+			if flags.Changed("output") {
+				cfg.Output.Target = flagCfg.Output.Target
+			}
+			if flags.Changed("seed") {
+				cfg.Seed = flagCfg.Seed
 				cfg.SeedSet = true
 			}
-			if cmd.Flags().Changed("start-time") {
+			if flags.Changed("workers") {
+				cfg.Workers = flagCfg.Workers
+			}
+			if flags.Changed("start-time") {
 				t, err := time.Parse(time.RFC3339, startTimeStr)
 				if err != nil {
 					return fmt.Errorf("invalid --start-time %q: %w", startTimeStr, err)
 				}
 				cfg.StartTime = t.UTC()
 				cfg.StartTimeSet = true
+			}
+			if flags.Changed("iot-devices") {
+				cfg.IoTDevices = flagCfg.IoTDevices
+			}
+			if flags.Changed("ecommerce-users") {
+				cfg.EcommerceUsers = flagCfg.EcommerceUsers
+			}
+			if flags.Changed("ecommerce-products") {
+				cfg.EcommerceProducts = flagCfg.EcommerceProducts
+			}
+			if flags.Changed("chaos-dup-rate") {
+				cfg.Chaos.DuplicateRate = flagCfg.Chaos.DuplicateRate
+			}
+			if flags.Changed("chaos-late-rate") {
+				cfg.Chaos.LateRate = flagCfg.Chaos.LateRate
+			}
+			if flags.Changed("chaos-late-max-delay") {
+				cfg.Chaos.LateMaxDelay = flagCfg.Chaos.LateMaxDelay
+			}
+			if flags.Changed("chaos-null-rate") {
+				cfg.Chaos.NullRate = flagCfg.Chaos.NullRate
+			}
+			if flags.Changed("chaos-malformed-rate") {
+				cfg.Chaos.MalformedRate = flagCfg.Chaos.MalformedRate
 			}
 
 			metrics := engine.NewMetrics(cfg.Rows, time.Now())
@@ -59,23 +118,24 @@ func newRunCmd() *cobra.Command {
 	}
 
 	f := cmd.Flags()
-	f.StringVar(&cfg.Mode, "mode", cfg.Mode, "generation mode (batch)")
-	f.StringVar(&cfg.Preset, "preset", cfg.Preset, "domain preset (iot, ecommerce)")
-	f.Int64Var(&cfg.Rows, "rows", cfg.Rows, "total rows to generate in batch mode")
-	f.StringVar(&cfg.Output.Format, "format", cfg.Output.Format, "output format (ndjson, csv)")
-	f.StringVar(&cfg.Output.Compression, "compression", cfg.Output.Compression, "compression codec (none, gzip, zstd)")
-	f.StringVar(&cfg.Output.Target, "output", cfg.Output.Target, "output file path")
-	f.Uint64Var(&cfg.Seed, "seed", cfg.Seed, "PRNG seed for deterministic output")
-	f.IntVar(&cfg.Workers, "workers", cfg.Workers, "number of worker goroutines")
+	f.StringVar(&configPath, "config", "", "path to YAML configuration file")
+	f.StringVar(&flagCfg.Mode, "mode", flagCfg.Mode, "generation mode (batch)")
+	f.StringVar(&flagCfg.Preset, "preset", flagCfg.Preset, "domain preset (iot, ecommerce)")
+	f.Int64Var(&flagCfg.Rows, "rows", flagCfg.Rows, "total rows to generate in batch mode")
+	f.StringVar(&flagCfg.Output.Format, "format", flagCfg.Output.Format, "output format (ndjson, csv, parquet)")
+	f.StringVar(&flagCfg.Output.Compression, "compression", flagCfg.Output.Compression, "compression codec (none, gzip, snappy, zstd)")
+	f.StringVar(&flagCfg.Output.Target, "output", flagCfg.Output.Target, "output file path")
+	f.Uint64Var(&flagCfg.Seed, "seed", flagCfg.Seed, "PRNG seed for deterministic output")
+	f.IntVar(&flagCfg.Workers, "workers", flagCfg.Workers, "number of worker goroutines")
 	f.StringVar(&startTimeStr, "start-time", "", "RFC3339 start timestamp anchor")
-	f.IntVar(&cfg.IoTDevices, "iot-devices", cfg.IoTDevices, "number of simulated IoT devices")
-	f.IntVar(&cfg.EcommerceUsers, "ecommerce-users", cfg.EcommerceUsers, "number of simulated e-commerce users")
-	f.IntVar(&cfg.EcommerceProducts, "ecommerce-products", cfg.EcommerceProducts, "number of simulated e-commerce products")
-	f.Float64Var(&cfg.Chaos.DuplicateRate, "chaos-dup-rate", cfg.Chaos.DuplicateRate, "duplicate event injection rate [0,1]")
-	f.Float64Var(&cfg.Chaos.LateRate, "chaos-late-rate", cfg.Chaos.LateRate, "late event injection rate [0,1]")
-	f.DurationVar(&cfg.Chaos.LateMaxDelay, "chaos-late-max-delay", cfg.Chaos.LateMaxDelay, "maximum delay subtracted from event_time for late events")
-	f.Float64Var(&cfg.Chaos.NullRate, "chaos-null-rate", cfg.Chaos.NullRate, "null field injection rate [0,1]")
-	f.Float64Var(&cfg.Chaos.MalformedRate, "chaos-malformed-rate", cfg.Chaos.MalformedRate, "malformed event injection rate [0,1]")
+	f.IntVar(&flagCfg.IoTDevices, "iot-devices", flagCfg.IoTDevices, "number of simulated IoT devices")
+	f.IntVar(&flagCfg.EcommerceUsers, "ecommerce-users", flagCfg.EcommerceUsers, "number of simulated e-commerce users")
+	f.IntVar(&flagCfg.EcommerceProducts, "ecommerce-products", flagCfg.EcommerceProducts, "number of simulated e-commerce products")
+	f.Float64Var(&flagCfg.Chaos.DuplicateRate, "chaos-dup-rate", flagCfg.Chaos.DuplicateRate, "duplicate event injection rate [0,1]")
+	f.Float64Var(&flagCfg.Chaos.LateRate, "chaos-late-rate", flagCfg.Chaos.LateRate, "late event injection rate [0,1]")
+	f.DurationVar(&flagCfg.Chaos.LateMaxDelay, "chaos-late-max-delay", flagCfg.Chaos.LateMaxDelay, "maximum delay subtracted from event_time for late events")
+	f.Float64Var(&flagCfg.Chaos.NullRate, "chaos-null-rate", flagCfg.Chaos.NullRate, "null field injection rate [0,1]")
+	f.Float64Var(&flagCfg.Chaos.MalformedRate, "chaos-malformed-rate", flagCfg.Chaos.MalformedRate, "malformed event injection rate [0,1]")
 
 	return cmd
 }

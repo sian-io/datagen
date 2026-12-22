@@ -6,10 +6,15 @@ import (
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/parquet-go/parquet-go"
+
+	"github.com/sian-io/datagen/internal/preset"
 )
 
 func TestRunCmd_FlagParsingAndSeedZero(t *testing.T) {
@@ -140,6 +145,100 @@ func TestRunCmd_ContextCancellation(t *testing.T) {
 	err := cmd.ExecuteContext(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestRunCmd_YAMLWithCLIZeroOverride(t *testing.T) {
+	dir := t.TempDir()
+	yamlPath := filepath.Join(dir, "datagen.yaml")
+	outYAML := filepath.Join(dir, "from_yaml.ndjson")
+	outDirect := filepath.Join(dir, "direct.ndjson")
+
+	raw := fmt.Sprintf(`mode: batch
+preset: iot
+rows: 200
+seed: 99
+output:
+  format: ndjson
+  target: %s
+chaos:
+  duplicate_rate: 0.25
+`, outYAML)
+	if err := os.WriteFile(yamlPath, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd1 := NewRootCmd()
+	cmd1.SetArgs([]string{
+		"run",
+		"--config", yamlPath,
+		"--chaos-dup-rate", "0",
+		"--seed", "0",
+	})
+	if err := cmd1.Execute(); err != nil {
+		t.Fatalf("yaml override run failed: %v", err)
+	}
+
+	cmd2 := NewRootCmd()
+	cmd2.SetArgs([]string{
+		"run",
+		"--mode", "batch",
+		"--preset", "iot",
+		"--rows", "200",
+		"--format", "ndjson",
+		"--output", outDirect,
+		"--seed", "0",
+	})
+	if err := cmd2.Execute(); err != nil {
+		t.Fatalf("direct run failed: %v", err)
+	}
+
+	if got := countJSONLines(t, outYAML); got != 200 {
+		t.Fatalf("expected exactly 200 lines (0 duplicates), got %d", got)
+	}
+	b1, err := os.ReadFile(outYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err := os.ReadFile(outDirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha256.Sum256(b1) != sha256.Sum256(b2) {
+		t.Fatal("expected YAML+CLI zero overrides to match direct --seed 0 run identically")
+	}
+}
+
+func TestRunCmd_ConfigEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	yamlPath := filepath.Join(dir, "eco.yaml")
+	outPath := filepath.Join(dir, "eco.parquet")
+
+	raw := fmt.Sprintf(`mode: batch
+preset: ecommerce
+rows: 150
+seed: 42
+output:
+  format: parquet
+  compression: snappy
+  target: %s
+`, outPath)
+	if err := os.WriteFile(yamlPath, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"run", "--config", yamlPath})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("config end-to-end failed: %v", err)
+	}
+
+	rows, err := parquet.ReadFile[preset.EcommerceRecord](outPath)
+	if err != nil {
+		t.Fatalf("parquet.ReadFile: %v", err)
+	}
+	if len(rows) != 150 {
+		t.Fatalf("expected 150 parquet rows, got %d", len(rows))
 	}
 }
 
