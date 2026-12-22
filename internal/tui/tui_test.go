@@ -1,0 +1,92 @@
+package tui
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sian-io/datagen/internal/config"
+	"github.com/sian-io/datagen/internal/engine"
+)
+
+func TestExportCLI_RoundtripAndShellQuoting(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Mode = "batch"
+	cfg.Preset = "iot"
+	cfg.Rows = 5000
+	cfg.Seed = 42
+	cfg.SeedSet = true
+	cfg.Output.Format = "parquet"
+	cfg.Output.Compression = "snappy"
+	cfg.Output.Target = "./my data/iot readings.parquet"
+	cfg.Chaos.DuplicateRate = 0.02
+	cfg.Chaos.NullRate = 0.01
+	cfg.Chaos.LateRate = 0.05
+	cfg.Chaos.LateMaxDelay = 45 * time.Minute
+
+	got := ExportCLI(cfg)
+	if !strings.HasPrefix(got, "datagen run ") {
+		t.Fatalf("expected prefix 'datagen run ', got %q", got)
+	}
+	if !strings.Contains(got, "--seed 42") {
+		t.Fatalf("expected --seed 42 in %q", got)
+	}
+	if !strings.Contains(got, "'./my data/iot readings.parquet'") {
+		t.Fatalf("expected single-quoted target path in %q", got)
+	}
+	if !strings.Contains(got, "--chaos-late-max-delay 45m0s") {
+		t.Fatalf("expected late max delay in %q", got)
+	}
+}
+
+func TestDashboardModel_TickCompleteAndCancel(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Rows = 100
+	started := time.Now().Add(-time.Second)
+	metrics := engine.NewMetrics(100, started)
+	metrics.AddEvents(40)
+	metrics.AddBytes(4096)
+
+	canceled := false
+	cancel := func() { canceled = true }
+
+	m := NewDashboardModel(cfg, metrics, cancel)
+	nextModel, _ := m.Update(tickMsg(time.Now()))
+	dm := nextModel.(DashboardModel)
+
+	view := dm.View().Content
+	if !strings.Contains(view, "40") || !strings.Contains(view, "events/s") {
+		t.Fatalf("expected event count and events/s in view, got:\n%s", view)
+	}
+
+	nextModel, cmd := dm.Update(tea.KeyPressMsg(tea.Key{Code: 'q', Text: "q"}))
+	if !canceled {
+		t.Fatal("expected cancel to be called on 'q'")
+	}
+	if cmd == nil {
+		t.Fatal("expected tea.Quit command on 'q'")
+	}
+	_ = nextModel
+}
+
+func TestCoreDecoupling_NoCharmImports(t *testing.T) {
+	cmd := exec.Command("go", "list", "-f", "{{join .Imports \"\\n\"}}",
+		"github.com/sian-io/datagen/internal/engine/...",
+		"github.com/sian-io/datagen/internal/preset/...",
+		"github.com/sian-io/datagen/internal/chaos/...",
+		"github.com/sian-io/datagen/internal/sink/...",
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list failed: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		imp := strings.TrimSpace(line)
+		if strings.HasPrefix(imp, "charm.land/") {
+			t.Fatalf("forbidden Charm import in core package: %s", imp)
+		}
+	}
+}

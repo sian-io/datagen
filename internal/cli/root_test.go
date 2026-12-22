@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -239,6 +240,22 @@ output:
 	}
 	if len(rows) != 150 {
 		t.Fatalf("expected 150 parquet rows, got %d", len(rows))
+	}
+}
+
+func TestRootCmd_NonTTYReturnsClearError(t *testing.T) {
+	orig := isStdinTTY
+	isStdinTTY = func() bool { return false }
+	defer func() { isStdinTTY = orig }()
+
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{})
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatal("expected error when bare datagen runs without TTY")
+	}
+	if !strings.Contains(err.Error(), "datagen run") {
+		t.Fatalf("expected error mentioning 'datagen run', got %q", err.Error())
 	}
 }
 

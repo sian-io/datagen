@@ -12,14 +12,28 @@ import (
 
 	"github.com/sian-io/datagen/internal/config"
 	"github.com/sian-io/datagen/internal/engine"
+	"github.com/sian-io/datagen/internal/tui"
 )
+
+var isStdinTTY = func() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
+}
 
 func NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "datagen",
 		Short: "Deterministic synthetic data generator with chaos injection",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
+			if !isStdinTTY() {
+				return fmt.Errorf("interactive TUI requires a TTY; use 'datagen run' for headless mode")
+			}
+			return tui.RunInteractive(cmd.Context(), func(ctx context.Context, cfg config.Config, metrics *engine.Metrics, _ func(tui.StreamControl)) error {
+				return RunJob(ctx, cfg, metrics)
+			}, cmd.OutOrStdout())
 		},
 	}
 
