@@ -14,6 +14,8 @@ import (
 	"github.com/sian-io/datagen/internal/sink"
 	"github.com/sian-io/datagen/internal/sink/file"
 	httpsink "github.com/sian-io/datagen/internal/sink/http"
+	"github.com/sian-io/datagen/internal/sink/kafka"
+	"github.com/sian-io/datagen/internal/sink/s3"
 	"github.com/sian-io/datagen/internal/sink/stdout"
 	"github.com/sian-io/datagen/internal/tui"
 )
@@ -78,6 +80,22 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 			BatchSize: cfg.Output.HTTPBatchSize,
 			Timeout:   cfg.Output.HTTPTimeout,
 			Headers:   cfg.Output.HTTPHeaders,
+		})
+	case "s3":
+		out, err = s3.New(ctx, s3.Options{
+			URI:         cfg.Output.Target,
+			Endpoint:    cfg.Output.S3Endpoint,
+			Region:      cfg.Output.S3Region,
+			Format:      cfg.Output.Format,
+			Compression: cfg.Output.Compression,
+			Preset:      cfg.Preset,
+			Columns:     columns,
+		})
+	case "kafka":
+		out, err = kafka.New(kafka.Options{
+			Brokers:  cfg.Output.KafkaBrokers,
+			Topic:    cfg.Output.KafkaTopic,
+			KeyField: cfg.Output.KafkaKey,
 		})
 	default:
 		return fmt.Errorf("sink %q is not implemented yet", cfg.Output.Sink)

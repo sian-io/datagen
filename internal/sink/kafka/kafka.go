@@ -1,0 +1,143 @@
+package kafka
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/sian-io/datagen/internal/preset"
+)
+
+type Options struct {
+	Brokers  []string
+	Topic    string
+	KeyField string
+}
+
+type KafkaSink struct {
+	client   *kgo.Client
+	topic    string
+	keyField string
+	bytes    atomic.Int64
+
+	errMu    sync.Mutex
+	firstErr error
+	closed   bool
+}
+
+func MarshalRecord(ev preset.Event, keyField string) (key, value []byte, err error) {
+	if keyField == "" {
+		keyField = "event_id"
+	}
+	if k := ev.KeyValue(keyField); k != "" {
+		key = []byte(k)
+	}
+	if len(ev.RawPayload) > 0 {
+		return key, ev.RawPayload, nil
+	}
+	val, err := json.Marshal(ev.FlatMap(), json.Deterministic(true))
+	if err != nil {
+		return nil, nil, err
+	}
+	return key, val, nil
+}
+
+func New(opts Options) (*KafkaSink, error) {
+	if len(opts.Brokers) == 0 {
+		return nil, errors.New("kafka sink requires at least one broker")
+	}
+	if opts.Topic == "" {
+		return nil, errors.New("kafka sink requires a topic")
+	}
+	keyField := opts.KeyField
+	if keyField == "" {
+		keyField = "event_id"
+	}
+
+	cl, err := kgo.NewClient(
+		kgo.SeedBrokers(opts.Brokers...),
+		kgo.DefaultProduceTopic(opts.Topic),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create kafka client: %w", err)
+	}
+
+	return &KafkaSink{
+		client:   cl,
+		topic:    opts.Topic,
+		keyField: keyField,
+	}, nil
+}
+
+func (s *KafkaSink) recordErr(err error) {
+	if err == nil {
+		return
+	}
+	s.errMu.Lock()
+	if s.firstErr == nil {
+		s.firstErr = err
+	}
+	s.errMu.Unlock()
+}
+
+func (s *KafkaSink) popErr() error {
+	s.errMu.Lock()
+	err := s.firstErr
+	s.errMu.Unlock()
+	return err
+}
+
+func (s *KafkaSink) Write(ev preset.Event) error {
+	if s.closed {
+		return os.ErrClosed
+	}
+	key, val, err := MarshalRecord(ev, s.keyField)
+	if err != nil {
+		return err
+	}
+	rec := &kgo.Record{
+		Topic: s.topic,
+		Key:   key,
+		Value: val,
+	}
+	s.client.Produce(context.Background(), rec, func(r *kgo.Record, err error) {
+		if err != nil {
+			s.recordErr(err)
+			return
+		}
+		s.bytes.Add(int64(len(r.Key) + len(r.Value)))
+	})
+	return nil
+}
+
+func (s *KafkaSink) Flush() error {
+	if s.closed {
+		return os.ErrClosed
+	}
+	if err := s.client.Flush(context.Background()); err != nil {
+		s.recordErr(err)
+	}
+	return s.popErr()
+}
+
+func (s *KafkaSink) Close() error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if err := s.client.Flush(context.Background()); err != nil {
+		s.recordErr(err)
+	}
+	s.client.Close()
+	return s.popErr()
+}
+
+func (s *KafkaSink) BytesWritten() int64 {
+	return s.bytes.Load()
+}

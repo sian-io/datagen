@@ -95,6 +95,21 @@ func newRunCmd() *cobra.Command {
 			if flags.Changed("output") {
 				cfg.Output.Target = flagCfg.Output.Target
 			}
+			if flags.Changed("s3-endpoint") {
+				cfg.Output.S3Endpoint = flagCfg.Output.S3Endpoint
+			}
+			if flags.Changed("s3-region") {
+				cfg.Output.S3Region = flagCfg.Output.S3Region
+			}
+			if flags.Changed("kafka-brokers") {
+				cfg.Output.KafkaBrokers = flagCfg.Output.KafkaBrokers
+			}
+			if flags.Changed("kafka-topic") {
+				cfg.Output.KafkaTopic = flagCfg.Output.KafkaTopic
+			}
+			if flags.Changed("kafka-key") {
+				cfg.Output.KafkaKey = flagCfg.Output.KafkaKey
+			}
 			if flags.Changed("sink") {
 				cfg.Output.Sink = flagCfg.Output.Sink
 			}
@@ -194,6 +209,11 @@ func newRunCmd() *cobra.Command {
 	f.StringVar(&flagCfg.Output.Format, "format", flagCfg.Output.Format, "output format (ndjson, csv, parquet)")
 	f.StringVar(&flagCfg.Output.Compression, "compression", flagCfg.Output.Compression, "compression codec (none, gzip, snappy, zstd)")
 	f.StringVar(&flagCfg.Output.Target, "output", flagCfg.Output.Target, "output file path, s3:// URI, or URL")
+	f.StringVar(&flagCfg.Output.S3Endpoint, "s3-endpoint", flagCfg.Output.S3Endpoint, "custom S3/MinIO endpoint URL")
+	f.StringVar(&flagCfg.Output.S3Region, "s3-region", flagCfg.Output.S3Region, "AWS S3 region")
+	f.StringSliceVar(&flagCfg.Output.KafkaBrokers, "kafka-brokers", flagCfg.Output.KafkaBrokers, "comma-separated Kafka broker addresses")
+	f.StringVar(&flagCfg.Output.KafkaTopic, "kafka-topic", flagCfg.Output.KafkaTopic, "Kafka destination topic")
+	f.StringVar(&flagCfg.Output.KafkaKey, "kafka-key", flagCfg.Output.KafkaKey, "Kafka partition key field (event_id, device_id, user_id)")
 	f.StringVar(&httpURL, "http-url", "", "HTTP endpoint URL (implies --sink http)")
 	f.IntVar(&flagCfg.Output.HTTPBatchSize, "http-batch-size", flagCfg.Output.HTTPBatchSize, "events per HTTP POST micro-batch")
 	f.DurationVar(&flagCfg.Output.HTTPTimeout, "http-timeout", flagCfg.Output.HTTPTimeout, "HTTP client timeout")
