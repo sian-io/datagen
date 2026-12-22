@@ -64,6 +64,8 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 		out, err = file.NewNDJSONSink(cfg.Output.Target, cfg.Output.Compression)
 	case "csv":
 		out, err = file.NewCSVSink(cfg.Output.Target, columns, cfg.Output.Compression)
+	case "parquet":
+		out, err = file.NewParquetSink(cfg.Output.Target, cfg.Preset, cfg.Output.Compression)
 	default:
 		return fmt.Errorf("format %q is not implemented yet", cfg.Output.Format)
 	}
