@@ -90,3 +90,51 @@ func TestCoreDecoupling_NoCharmImports(t *testing.T) {
 		}
 	}
 }
+
+type fakeStreamCtrl struct {
+	paused    bool
+	inSpike   bool
+	toggleCnt int
+	spikeCnt  int
+}
+
+func (f *fakeStreamCtrl) TogglePause() bool {
+	f.paused = !f.paused
+	f.toggleCnt++
+	return f.paused
+}
+
+func (f *fakeStreamCtrl) IsPaused() bool { return f.paused }
+
+func (f *fakeStreamCtrl) TriggerSpike(time.Duration) {
+	f.inSpike = true
+	f.spikeCnt++
+}
+
+func (f *fakeStreamCtrl) InSpike() bool { return f.inSpike }
+
+func TestDashboardModel_StreamKeybindingsPAndS(t *testing.T) {
+	cfg := config.DefaultConfig()
+	metrics := engine.NewMetrics(0, time.Now())
+	m := NewDashboardModel(cfg, metrics, nil)
+	ctrl := &fakeStreamCtrl{}
+	m.SetStreamControl(ctrl)
+
+	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: 'p', Text: "p"}))
+	dm := next.(DashboardModel)
+	if ctrl.toggleCnt != 1 || !ctrl.IsPaused() {
+		t.Fatalf("expected TogglePause called once, got cnt=%d paused=%v", ctrl.toggleCnt, ctrl.IsPaused())
+	}
+	if !strings.Contains(dm.View().Content, "[PAUSED]") {
+		t.Fatalf("expected [PAUSED] badge in view, got:\n%s", dm.View().Content)
+	}
+
+	next, _ = dm.Update(tea.KeyPressMsg(tea.Key{Code: 's', Text: "s"}))
+	dm = next.(DashboardModel)
+	if ctrl.spikeCnt != 1 || !ctrl.InSpike() {
+		t.Fatalf("expected TriggerSpike called once, got cnt=%d inSpike=%v", ctrl.spikeCnt, ctrl.InSpike())
+	}
+	if !strings.Contains(dm.View().Content, "[SPIKE]") {
+		t.Fatalf("expected [SPIKE] badge in view, got:\n%s", dm.View().Content)
+	}
+}

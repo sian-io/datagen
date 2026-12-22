@@ -13,9 +13,14 @@ import (
 	"github.com/sian-io/datagen/internal/preset/iot"
 	"github.com/sian-io/datagen/internal/sink"
 	"github.com/sian-io/datagen/internal/sink/file"
+	"github.com/sian-io/datagen/internal/tui"
 )
 
 func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) error {
+	return runJobWithCtrl(ctx, cfg, metrics, nil)
+}
+
+func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metrics, setCtrl func(tui.StreamControl)) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -49,10 +54,6 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 		return chaos.NewFromConfig(cfg.Chaos, criticalFields)
 	}
 
-	if cfg.Mode != "batch" {
-		return fmt.Errorf("mode %q is not implemented yet", cfg.Mode)
-	}
-
 	if cfg.Output.Sink != "file" {
 		return fmt.Errorf("sink %q is not implemented yet", cfg.Output.Sink)
 	}
@@ -74,9 +75,25 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 	}
 
 	if metrics == nil {
-		metrics = engine.NewMetrics(cfg.Rows, time.Now())
+		var target int64
+		if cfg.Mode == "batch" {
+			target = cfg.Rows
+		}
+		metrics = engine.NewMetrics(target, time.Now())
 	}
 
-	runner := engine.NewBatchRunner(cfg, genFactory, chaosFactory, out, metrics)
-	return runner.Run(ctx)
+	switch cfg.Mode {
+	case "batch":
+		runner := engine.NewBatchRunner(cfg, genFactory, chaosFactory, out, metrics)
+		return runner.Run(ctx)
+	case "stream":
+		runner := engine.NewStreamRunner(cfg, genFactory, chaosFactory, out, metrics)
+		if setCtrl != nil {
+			setCtrl(runner)
+		}
+		return runner.Run(ctx)
+	default:
+		_ = out.Close()
+		return fmt.Errorf("mode %q is not implemented yet", cfg.Mode)
+	}
 }

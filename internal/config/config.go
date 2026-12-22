@@ -107,9 +107,14 @@ func (c *Config) ResolveDefaults() {
 	}
 
 	if c.Output.Sink == "" {
-		if strings.HasPrefix(c.Output.Target, "s3://") {
+		switch {
+		case strings.HasPrefix(c.Output.Target, "s3://"):
 			c.Output.Sink = "s3"
-		} else {
+		case strings.HasPrefix(c.Output.Target, "http://"), strings.HasPrefix(c.Output.Target, "https://"):
+			c.Output.Sink = "http"
+		case c.Mode == "stream" && strings.TrimSpace(c.Output.Target) == "":
+			c.Output.Sink = "stdout"
+		default:
 			c.Output.Sink = "file"
 		}
 	}

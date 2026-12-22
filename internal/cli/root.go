@@ -31,8 +31,8 @@ func NewRootCmd() *cobra.Command {
 			if !isStdinTTY() {
 				return fmt.Errorf("interactive TUI requires a TTY; use 'datagen run' for headless mode")
 			}
-			return tui.RunInteractive(cmd.Context(), func(ctx context.Context, cfg config.Config, metrics *engine.Metrics, _ func(tui.StreamControl)) error {
-				return RunJob(ctx, cfg, metrics)
+			return tui.RunInteractive(cmd.Context(), func(ctx context.Context, cfg config.Config, metrics *engine.Metrics, setCtrl func(tui.StreamControl)) error {
+				return runJobWithCtrl(ctx, cfg, metrics, setCtrl)
 			}, cmd.OutOrStdout())
 		},
 	}
@@ -76,6 +76,12 @@ func newRunCmd() *cobra.Command {
 			}
 			if flags.Changed("rows") {
 				cfg.Rows = flagCfg.Rows
+			}
+			if flags.Changed("rate") {
+				cfg.Rate = flagCfg.Rate
+			}
+			if flags.Changed("duration") {
+				cfg.Duration = flagCfg.Duration
 			}
 			if flags.Changed("format") {
 				cfg.Output.Format = flagCfg.Output.Format
@@ -125,17 +131,32 @@ func newRunCmd() *cobra.Command {
 			if flags.Changed("chaos-malformed-rate") {
 				cfg.Chaos.MalformedRate = flagCfg.Chaos.MalformedRate
 			}
+			if flags.Changed("chaos-spike-every") {
+				cfg.Chaos.SpikeEvery = flagCfg.Chaos.SpikeEvery
+			}
+			if flags.Changed("chaos-spike-mult") {
+				cfg.Chaos.SpikeMult = flagCfg.Chaos.SpikeMult
+			}
+			if flags.Changed("chaos-spike-dur") {
+				cfg.Chaos.SpikeDur = flagCfg.Chaos.SpikeDur
+			}
 
-			metrics := engine.NewMetrics(cfg.Rows, time.Now())
+			var target int64
+			if cfg.Mode == "batch" {
+				target = cfg.Rows
+			}
+			metrics := engine.NewMetrics(target, time.Now())
 			return RunJob(cmd.Context(), cfg, metrics)
 		},
 	}
 
 	f := cmd.Flags()
 	f.StringVar(&configPath, "config", "", "path to YAML configuration file")
-	f.StringVar(&flagCfg.Mode, "mode", flagCfg.Mode, "generation mode (batch)")
+	f.StringVar(&flagCfg.Mode, "mode", flagCfg.Mode, "generation mode (batch, stream)")
 	f.StringVar(&flagCfg.Preset, "preset", flagCfg.Preset, "domain preset (iot, ecommerce)")
 	f.Int64Var(&flagCfg.Rows, "rows", flagCfg.Rows, "total rows to generate in batch mode")
+	f.Float64Var(&flagCfg.Rate, "rate", flagCfg.Rate, "target events per second in stream mode")
+	f.DurationVar(&flagCfg.Duration, "duration", flagCfg.Duration, "stream duration (e.g. 30s, 10m; 0 = run until canceled)")
 	f.StringVar(&flagCfg.Output.Format, "format", flagCfg.Output.Format, "output format (ndjson, csv, parquet)")
 	f.StringVar(&flagCfg.Output.Compression, "compression", flagCfg.Output.Compression, "compression codec (none, gzip, snappy, zstd)")
 	f.StringVar(&flagCfg.Output.Target, "output", flagCfg.Output.Target, "output file path")
@@ -150,6 +171,9 @@ func newRunCmd() *cobra.Command {
 	f.DurationVar(&flagCfg.Chaos.LateMaxDelay, "chaos-late-max-delay", flagCfg.Chaos.LateMaxDelay, "maximum delay subtracted from event_time for late events")
 	f.Float64Var(&flagCfg.Chaos.NullRate, "chaos-null-rate", flagCfg.Chaos.NullRate, "null field injection rate [0,1]")
 	f.Float64Var(&flagCfg.Chaos.MalformedRate, "chaos-malformed-rate", flagCfg.Chaos.MalformedRate, "malformed event injection rate [0,1]")
+	f.DurationVar(&flagCfg.Chaos.SpikeEvery, "chaos-spike-every", flagCfg.Chaos.SpikeEvery, "interval between volume spikes in stream mode")
+	f.Float64Var(&flagCfg.Chaos.SpikeMult, "chaos-spike-mult", flagCfg.Chaos.SpikeMult, "rate multiplier during volume spikes")
+	f.DurationVar(&flagCfg.Chaos.SpikeDur, "chaos-spike-dur", flagCfg.Chaos.SpikeDur, "duration of each volume spike")
 
 	return cmd
 }

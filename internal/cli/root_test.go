@@ -115,13 +115,13 @@ func TestRunCmd_UnimplementedModeNoOrphanFile(t *testing.T) {
 	cmd := NewRootCmd()
 	cmd.SetArgs([]string{
 		"run",
-		"--mode", "stream",
+		"--mode", "replay",
 		"--preset", "iot",
 		"--format", "csv",
 		"--output", outPath,
 	})
 	if err := cmd.Execute(); err == nil {
-		t.Fatal("expected error for unimplemented stream mode")
+		t.Fatal("expected error for invalid replay mode")
 	}
 	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
 		t.Fatalf("expected no orphan file at %s, stat err=%v", outPath, err)
