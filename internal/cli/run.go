@@ -9,6 +9,7 @@ import (
 	"github.com/sian-io/datagen/internal/config"
 	"github.com/sian-io/datagen/internal/engine"
 	"github.com/sian-io/datagen/internal/preset"
+	"github.com/sian-io/datagen/internal/preset/ecommerce"
 	"github.com/sian-io/datagen/internal/preset/iot"
 	"github.com/sian-io/datagen/internal/sink"
 	"github.com/sian-io/datagen/internal/sink/file"
@@ -32,6 +33,13 @@ func RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) err
 		criticalFields = sample.CriticalFields()
 		genFactory = func(uint64) preset.Generator {
 			return iot.New(cfg.IoTDevices, cfg.Seed)
+		}
+	case "ecommerce":
+		sample := ecommerce.New(cfg.EcommerceUsers, cfg.EcommerceProducts, cfg.Seed)
+		columns = sample.Columns()
+		criticalFields = sample.CriticalFields()
+		genFactory = func(uint64) preset.Generator {
+			return ecommerce.New(cfg.EcommerceUsers, cfg.EcommerceProducts, cfg.Seed)
 		}
 	default:
 		return fmt.Errorf("preset %q is not implemented yet", cfg.Preset)

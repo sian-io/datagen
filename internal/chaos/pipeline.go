@@ -39,11 +39,17 @@ func NewPipeline(rules ...Rule) *Pipeline {
 
 func NewFromConfig(cfg config.ChaosConfig, criticalFields []string) *Pipeline {
 	var rules []Rule
+	if cfg.LateRate > 0 && cfg.LateMaxDelay > 0 {
+		rules = append(rules, NewLateRule(cfg.LateRate, cfg.LateMaxDelay))
+	}
 	if cfg.DuplicateRate > 0 {
 		rules = append(rules, NewDuplicateRule(cfg.DuplicateRate, DefaultDupBufferSize))
 	}
 	if cfg.NullRate > 0 {
 		rules = append(rules, NewNullRule(cfg.NullRate, criticalFields))
+	}
+	if cfg.MalformedRate > 0 {
+		rules = append(rules, NewMalformedRule(cfg.MalformedRate))
 	}
 	return NewPipeline(rules...)
 }

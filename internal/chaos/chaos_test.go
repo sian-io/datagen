@@ -1,6 +1,7 @@
 package chaos
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"math/rand/v2"
 	"testing"
@@ -115,5 +116,79 @@ func TestPipeline_EmptyAndChained(t *testing.T) {
 	}
 	if delta.Duplicates != 1 || delta.Nulls != 2 {
 		t.Fatalf("expected Duplicates=1 Nulls=2, got %+v", delta)
+	}
+}
+
+func TestLateRule_DelaysEventTimePreservesIngestedAt(t *testing.T) {
+	maxDelay := 45 * time.Minute
+	rule := NewLateRule(0.2, maxDelay)
+	rng := rand.New(rand.NewPCG(42, 2))
+
+	var totalLate int64
+	for i := range 10_000 {
+		ev := makeEvent(i)
+		origIngested := ev.IngestedAt
+		out, delta := rule.Apply(ev, rng, ev.IngestedAt)
+		if len(out) != 1 {
+			t.Fatalf("expected 1 event, got %d", len(out))
+		}
+		if !out[0].IngestedAt.Equal(origIngested) {
+			t.Fatalf("expected IngestedAt unchanged: got %v want %v", out[0].IngestedAt, origIngested)
+		}
+		if delta.Late == 1 {
+			totalLate++
+			delay := out[0].IngestedAt.Sub(out[0].EventTime)
+			if delay < time.Millisecond || delay > maxDelay {
+				t.Fatalf("late delay out of range [1ms, %v]: %v", maxDelay, delay)
+			}
+		}
+	}
+
+	rate := float64(totalLate) / 10_000.0
+	if rate < 0.18 || rate > 0.22 {
+		t.Fatalf("expected late rate in [0.18, 0.22], got %.4f (%d late)", rate, totalLate)
+	}
+}
+
+func TestMalformedRule_TruncatedAndIncompatibleTypes(t *testing.T) {
+	rule := NewMalformedRule(0.5)
+	rng := rand.New(rand.NewPCG(42, 3))
+
+	var malformedCount, truncatedCount, corruptTypeCount int64
+	for i := range 1000 {
+		ev := makeEvent(i)
+		out, delta := rule.Apply(ev, rng, ev.EventTime)
+		if len(out) != 1 {
+			t.Fatalf("expected 1 event, got %d", len(out))
+		}
+		if delta.Malformed == 1 {
+			malformedCount++
+			if !out[0].Malformed {
+				t.Fatal("expected Malformed=true when delta.Malformed==1")
+			}
+			if len(out[0].RawPayload) > 0 {
+				if jsontext.Value(out[0].RawPayload).IsValid() {
+					t.Fatalf("expected truncated invalid JSON, got %q", string(out[0].RawPayload))
+				}
+				truncatedCount++
+			} else {
+				found := false
+				for _, v := range out[0].Fields {
+					if s, ok := v.(string); ok && s == "CORRUPT_TYPE" {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Fatalf("expected CORRUPT_TYPE field value, got %+v", out[0].Fields)
+				}
+				corruptTypeCount++
+			}
+		}
+	}
+
+	if malformedCount == 0 || truncatedCount == 0 || corruptTypeCount == 0 {
+		t.Fatalf("expected both truncated and CORRUPT_TYPE events: malformed=%d truncated=%d corruptType=%d",
+			malformedCount, truncatedCount, corruptTypeCount)
 	}
 }
