@@ -32,11 +32,15 @@ type memSink struct {
 	bytes    atomic.Int64
 	flushed  atomic.Bool
 	closed   atomic.Bool
-	aborted  atomic.Bool
 }
 
-func (m *memSink) Abort() error {
-	m.aborted.Store(true)
+type abortingMemSink struct {
+	memSink
+	aborted atomic.Bool
+}
+
+func (a *abortingMemSink) Abort() error {
+	a.aborted.Store(true)
 	return nil
 }
 
@@ -194,8 +198,8 @@ func TestBatchRunner_CancellationAndSinkError(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("expected context.Canceled, got %v", err)
 		}
-		if !ms.aborted.Load() {
-			t.Fatal("expected Abort on cancellation")
+		if !ms.flushed.Load() || !ms.closed.Load() {
+			t.Fatal("expected Flush and Close on cancellation")
 		}
 	})
 
@@ -220,8 +224,8 @@ func TestBatchRunner_CancellationAndSinkError(t *testing.T) {
 		if !errors.Is(err, sentinel) {
 			t.Fatalf("expected %v, got %v", sentinel, err)
 		}
-		if !ms.aborted.Load() {
-			t.Fatal("expected Abort on sink error")
+		if !ms.flushed.Load() || !ms.closed.Load() {
+			t.Fatal("expected Flush and Close on sink error")
 		}
 	})
 }
@@ -238,7 +242,7 @@ func TestBatchRunner_AbortsSinkOnCancelAndError(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		ms := &memSink{}
+		ms := &abortingMemSink{}
 		r := engine.NewBatchRunner(
 			cfg,
 			func(uint64) preset.Generator { return iot.New(5, cfg.Seed) },
@@ -266,7 +270,7 @@ func TestBatchRunner_AbortsSinkOnCancelAndError(t *testing.T) {
 		cfg.ResolveDefaults()
 
 		sentinel := errors.New("boom")
-		ms := &memSink{failAt: 2, failErr: sentinel}
+		ms := &abortingMemSink{memSink: memSink{failAt: 2, failErr: sentinel}}
 		r := engine.NewBatchRunner(
 			cfg,
 			func(uint64) preset.Generator { return iot.New(5, cfg.Seed) },
