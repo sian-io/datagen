@@ -237,6 +237,7 @@ func (r *BatchRunner) generateBlock(ctx context.Context, blockID uint64, blockSi
 
 	events := make([]preset.Event, 0, count)
 	var total chaos.StatsDelta
+	noChaos := pipe.IsEmpty()
 
 	for local := range count {
 		if local&1023 == 0 && ctx.Err() != nil {
@@ -245,6 +246,10 @@ func (r *BatchRunner) generateBlock(ctx context.Context, blockID uint64, blockSi
 		globalIdx := start + local
 		now := r.cfg.StartTime.Add(time.Duration(globalIdx) * time.Second)
 		ev := gen.Next(rng, now, blockID, uint64(globalIdx))
+		if noChaos {
+			events = append(events, ev)
+			continue
+		}
 		emitted, delta := pipe.Apply(ev, rng, now)
 		events = append(events, emitted...)
 		total.Duplicates += delta.Duplicates

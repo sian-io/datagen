@@ -29,7 +29,7 @@ func (s *NDJSONSink) Write(ev preset.Event) error {
 		}
 		return s.cw.bw.WriteByte('\n')
 	}
-	if err := json.MarshalWrite(s.cw.bw, ev.FlatMap(), json.Deterministic(true)); err != nil {
+	if err := json.MarshalWrite(s.cw.bw, ev, json.Deterministic(true)); err != nil {
 		return err
 	}
 	return s.cw.bw.WriteByte('\n')

@@ -46,7 +46,7 @@ func MarshalRecord(ev preset.Event, keyField string) (key, value []byte, err err
 	if len(ev.RawPayload) > 0 {
 		return key, ev.RawPayload, nil
 	}
-	val, err := json.Marshal(ev.FlatMap(), json.Deterministic(true))
+	val, err := json.Marshal(ev, json.Deterministic(true))
 	if err != nil {
 		return nil, nil, err
 	}

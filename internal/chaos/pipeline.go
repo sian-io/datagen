@@ -37,6 +37,10 @@ func NewPipeline(rules ...Rule) *Pipeline {
 	return &Pipeline{rules: rules}
 }
 
+func (p *Pipeline) IsEmpty() bool {
+	return p == nil || len(p.rules) == 0
+}
+
 func NewFromConfig(cfg config.ChaosConfig, criticalFields []string) *Pipeline {
 	var rules []Rule
 	if cfg.LateRate > 0 && cfg.LateMaxDelay > 0 {

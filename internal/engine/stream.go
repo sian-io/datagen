@@ -6,7 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sian-io/datagen/internal/chaos"
 	"github.com/sian-io/datagen/internal/config"
+	"github.com/sian-io/datagen/internal/preset"
 	"github.com/sian-io/datagen/internal/sink"
 )
 
@@ -162,6 +164,7 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 			rng := NewWorkerRNG(s.cfg.Seed, workerID)
 			gen := s.genFactory(workerID)
 			pipe := s.chaosFactory(workerID)
+			noChaos := pipe.IsEmpty()
 			var seq uint64
 
 			for {
@@ -175,7 +178,26 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 					now := anchor.Add(time.Since(start))
 					ev := gen.Next(rng, now, workerID, seq)
 					seq++
-					emitted, delta := pipe.Apply(ev, rng, now)
+					var emitted []preset.Event
+					var delta chaos.StatsDelta
+					if noChaos {
+						writeMu.Lock()
+						if err := s.out.Write(ev); err != nil {
+							recordErr(err)
+							writeMu.Unlock()
+							cancelRun()
+							return
+						}
+						writeMu.Unlock()
+						if s.metrics != nil {
+							s.metrics.AddEvents(1)
+							if hasByteCounter {
+								s.metrics.SetBytes(bc.BytesWritten())
+							}
+						}
+						continue
+					}
+					emitted, delta = pipe.Apply(ev, rng, now)
 
 					writeMu.Lock()
 					for _, item := range emitted {

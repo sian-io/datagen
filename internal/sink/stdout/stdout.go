@@ -33,7 +33,7 @@ func (s *StdoutSink) Write(ev preset.Event) error {
 	if len(ev.RawPayload) > 0 {
 		s.buf.Write(ev.RawPayload)
 	} else {
-		if err := json.MarshalWrite(&s.buf, ev.FlatMap(), json.Deterministic(true)); err != nil {
+		if err := json.MarshalWrite(&s.buf, ev, json.Deterministic(true)); err != nil {
 			return err
 		}
 	}

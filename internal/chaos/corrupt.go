@@ -77,7 +77,7 @@ func (r *MalformedRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]p
 		}
 	}
 
-	b, err := json.Marshal(cp.FlatMap(), json.Deterministic(true))
+	b, err := json.Marshal(cp, json.Deterministic(true))
 	if err != nil || len(b) < 2 {
 		cp.RawPayload = []byte("{broken")
 	} else {

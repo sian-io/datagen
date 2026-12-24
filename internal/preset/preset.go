@@ -3,9 +3,13 @@ package preset
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -59,6 +63,82 @@ func (e Event) KeyValue(field string) string {
 	return fmt.Sprint(v)
 }
 
+// MarshalJSONTo writes the flattened event directly as a deterministic JSON object
+// without allocating an intermediate map.
+func (e Event) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var keyBuf [16]string
+	keys := keyBuf[:0]
+	for k := range e.Fields {
+		keys = append(keys, k)
+	}
+	if _, ok := e.Fields["event_id"]; !ok {
+		keys = append(keys, "event_id")
+	}
+	if _, ok := e.Fields["event_time"]; !ok {
+		keys = append(keys, "event_time")
+	}
+	if _, ok := e.Fields["ingested_at"]; !ok {
+		keys = append(keys, "ingested_at")
+	}
+	slices.Sort(keys)
+
+	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+		return err
+	}
+	var tsBuf [64]byte
+	for _, k := range keys {
+		if err := enc.WriteToken(jsontext.String(k)); err != nil {
+			return err
+		}
+		if v, ok := e.Fields[k]; ok {
+			var err error
+			switch tv := v.(type) {
+			case nil:
+				err = enc.WriteToken(jsontext.Null)
+			case string:
+				err = enc.WriteToken(jsontext.String(tv))
+			case float64:
+				err = enc.WriteToken(jsontext.Float(tv))
+			case float32:
+				err = enc.WriteToken(jsontext.Float(float64(tv)))
+			case int:
+				err = enc.WriteToken(jsontext.Int(int64(tv)))
+			case int32:
+				err = enc.WriteToken(jsontext.Int(int64(tv)))
+			case int64:
+				err = enc.WriteToken(jsontext.Int(tv))
+			case uint64:
+				err = enc.WriteToken(jsontext.Uint(tv))
+			case bool:
+				err = enc.WriteToken(jsontext.Bool(tv))
+			default:
+				err = json.MarshalEncode(enc, tv)
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		switch k {
+		case "event_id":
+			if err := enc.WriteToken(jsontext.String(e.EventID)); err != nil {
+				return err
+			}
+		case "event_time":
+			ts := e.EventTime.UTC().AppendFormat(tsBuf[:0], time.RFC3339Nano)
+			if err := enc.WriteToken(jsontext.String(string(ts))); err != nil {
+				return err
+			}
+		case "ingested_at":
+			ts := e.IngestedAt.UTC().AppendFormat(tsBuf[:0], time.RFC3339Nano)
+			if err := enc.WriteToken(jsontext.String(string(ts))); err != nil {
+				return err
+			}
+		}
+	}
+	return enc.WriteToken(jsontext.EndObject)
+}
+
 // FormatUUID generates a deterministic RFC 4122 v4 UUID using the provided PRNG.
 func FormatUUID(rng *rand.Rand) string {
 	var b [16]byte
@@ -66,8 +146,17 @@ func FormatUUID(rng *rand.Rand) string {
 	binary.LittleEndian.PutUint64(b[8:16], rng.Uint64())
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
-		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	var out [36]byte
+	hex.Encode(out[0:8], b[0:4])
+	out[8] = '-'
+	hex.Encode(out[9:13], b[4:6])
+	out[13] = '-'
+	hex.Encode(out[14:18], b[6:8])
+	out[18] = '-'
+	hex.Encode(out[19:23], b[8:10])
+	out[23] = '-'
+	hex.Encode(out[24:36], b[10:16])
+	return string(out[:])
 }
 
 type Generator interface {

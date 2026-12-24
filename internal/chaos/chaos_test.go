@@ -192,3 +192,16 @@ func TestMalformedRule_TruncatedAndIncompatibleTypes(t *testing.T) {
 			malformedCount, truncatedCount, corruptTypeCount)
 	}
 }
+
+func TestPipeline_IsEmpty(t *testing.T) {
+	var nilPipe *Pipeline
+	if !nilPipe.IsEmpty() {
+		t.Fatal("expected nil Pipeline.IsEmpty() == true")
+	}
+	if !NewPipeline().IsEmpty() {
+		t.Fatal("expected empty Pipeline.IsEmpty() == true")
+	}
+	if NewPipeline(NewNullRule(0.1, nil)).IsEmpty() {
+		t.Fatal("expected non-empty Pipeline.IsEmpty() == false")
+	}
+}
