@@ -16,19 +16,23 @@ import (
 )
 
 type Options struct {
+	Ctx      context.Context
 	Brokers  []string
 	Topic    string
 	KeyField string
 }
 
 type KafkaSink struct {
-	client   *kgo.Client
-	topic    string
-	keyField string
-	bytes    atomic.Int64
+	ctx          context.Context
+	client       *kgo.Client
+	topic        string
+	keyField     string
+	flushTimeout time.Duration
+	bytes        atomic.Int64
 
 	errMu    sync.Mutex
 	firstErr error
+	flushed  bool
 	closed   bool
 }
 
@@ -60,6 +64,10 @@ func New(opts Options) (*KafkaSink, error) {
 	if keyField == "" {
 		keyField = "event_id"
 	}
+	ctx := opts.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(opts.Brokers...),
@@ -70,9 +78,11 @@ func New(opts Options) (*KafkaSink, error) {
 	}
 
 	return &KafkaSink{
-		client:   cl,
-		topic:    opts.Topic,
-		keyField: keyField,
+		ctx:          ctx,
+		client:       cl,
+		topic:        opts.Topic,
+		keyField:     keyField,
+		flushTimeout: DefaultFlushTimeout,
 	}, nil
 }
 
@@ -96,9 +106,27 @@ func (s *KafkaSink) popErr() error {
 
 const DefaultFlushTimeout = 30 * time.Second
 
+func (s *KafkaSink) effectiveContext() context.Context {
+	if s.ctx == nil {
+		return context.Background()
+	}
+	return s.ctx
+}
+
+func (s *KafkaSink) effectiveFlushTimeout() time.Duration {
+	if s.flushTimeout <= 0 {
+		return DefaultFlushTimeout
+	}
+	return s.flushTimeout
+}
+
 func (s *KafkaSink) Write(ev preset.Event) error {
 	if s.closed {
 		return os.ErrClosed
+	}
+	ctx := s.effectiveContext()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := s.popErr(); err != nil {
 		return err
@@ -112,7 +140,8 @@ func (s *KafkaSink) Write(ev preset.Event) error {
 		Key:   key,
 		Value: val,
 	}
-	s.client.Produce(context.Background(), rec, func(r *kgo.Record, err error) {
+	s.flushed = false
+	s.client.Produce(ctx, rec, func(r *kgo.Record, err error) {
 		if err != nil {
 			s.recordErr(err)
 			return
@@ -126,7 +155,13 @@ func (s *KafkaSink) Flush() error {
 	if s.closed {
 		return os.ErrClosed
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), DefaultFlushTimeout)
+	s.flushed = true
+	baseCtx := s.effectiveContext()
+	if err := baseCtx.Err(); err != nil {
+		s.recordErr(err)
+		return s.popErr()
+	}
+	ctx, cancel := context.WithTimeout(baseCtx, s.effectiveFlushTimeout())
 	defer cancel()
 	if err := s.client.Flush(ctx); err != nil {
 		s.recordErr(err)
@@ -139,12 +174,17 @@ func (s *KafkaSink) Close() error {
 		return nil
 	}
 	s.closed = true
-	ctx, cancel := context.WithTimeout(context.Background(), DefaultFlushTimeout)
-	defer cancel()
-	if err := s.client.Flush(ctx); err != nil {
-		s.recordErr(err)
+	baseCtx := s.effectiveContext()
+	if !s.flushed && s.popErr() == nil && baseCtx.Err() == nil {
+		ctx, cancel := context.WithTimeout(baseCtx, s.effectiveFlushTimeout())
+		if err := s.client.Flush(ctx); err != nil {
+			s.recordErr(err)
+		}
+		cancel()
 	}
-	s.client.Close()
+	if s.client != nil {
+		s.client.Close()
+	}
 	return s.popErr()
 }
 

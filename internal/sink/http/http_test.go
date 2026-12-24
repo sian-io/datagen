@@ -1,10 +1,13 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	stdhttp "net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -118,4 +121,56 @@ func TestHTTPSink_Non2xxAndTimeoutErrors(t *testing.T) {
 			t.Fatal("expected timeout error, got nil")
 		}
 	})
+}
+
+func TestHTTPSink_ContextCancellationAbortsInFlightRequest(t *testing.T) {
+	srv := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := New(Options{
+		Ctx:       ctx,
+		URL:       srv.URL,
+		BatchSize: 1,
+		Timeout:   5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+
+	start := time.Now()
+	err = s.Write(preset.Event{EventID: "e1", EventTime: time.Now(), IngestedAt: time.Now()})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 500*time.Millisecond {
+		t.Fatalf("Write took %v after cancel (expected < 500ms)", elapsed)
+	}
+}
+
+func TestHTTPSink_ClosedReturnsErrClosed(t *testing.T) {
+	s, err := New(Options{URL: "http://127.0.0.1:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if err := s.Write(preset.Event{EventID: "e1"}); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("expected os.ErrClosed from Write, got %v", err)
+	}
+	if err := s.Flush(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("expected os.ErrClosed from Flush, got %v", err)
+	}
 }

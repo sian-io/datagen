@@ -76,6 +76,7 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 		out = stdout.New(nil)
 	case "http":
 		out, err = httpsink.New(httpsink.Options{
+			Ctx:       ctx,
 			URL:       cfg.Output.Target,
 			BatchSize: cfg.Output.HTTPBatchSize,
 			Timeout:   cfg.Output.HTTPTimeout,
@@ -93,6 +94,7 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 		})
 	case "kafka":
 		out, err = kafka.New(kafka.Options{
+			Ctx:      ctx,
 			Brokers:  cfg.Output.KafkaBrokers,
 			Topic:    cfg.Output.KafkaTopic,
 			KeyField: cfg.Output.KafkaKey,

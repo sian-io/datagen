@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 )
 
 type Options struct {
+	Ctx       context.Context
 	URL       string
 	BatchSize int
 	Timeout   time.Duration
@@ -25,6 +27,7 @@ type Options struct {
 
 type HTTPSink struct {
 	mu        sync.Mutex
+	ctx       context.Context
 	url       string
 	batchSize int
 	headers   map[string]string
@@ -38,6 +41,10 @@ type HTTPSink struct {
 func New(opts Options) (*HTTPSink, error) {
 	if opts.URL == "" {
 		return nil, errors.New("http sink requires a URL")
+	}
+	ctx := opts.Ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	batchSize := opts.BatchSize
 	if batchSize <= 0 {
@@ -57,6 +64,7 @@ func New(opts Options) (*HTTPSink, error) {
 	}
 
 	return &HTTPSink{
+		ctx:       ctx,
 		url:       opts.URL,
 		batchSize: batchSize,
 		headers:   headers,
@@ -96,7 +104,7 @@ func (s *HTTPSink) flushLocked() error {
 	s.buf.Reset()
 	s.count = 0
 
-	req, err := stdhttp.NewRequest(stdhttp.MethodPost, s.url, bytes.NewReader(payload))
+	req, err := stdhttp.NewRequestWithContext(s.ctx, stdhttp.MethodPost, s.url, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -109,7 +117,7 @@ func (s *HTTPSink) flushLocked() error {
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	_ = resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
