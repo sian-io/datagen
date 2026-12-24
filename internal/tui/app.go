@@ -185,15 +185,10 @@ func (m *AppModel) transitionToRunning() (tea.Model, tea.Cmd) {
 	m.phase = phaseRunning
 	m.showHelp = false
 
-	cmds := []tea.Cmd{m.dashboard.Init()}
 	if m.startJob != nil {
-		start := m.startJob
-		cmds = append(cmds, func() tea.Msg {
-			start(cfg, metrics)
-			return nil
-		})
+		m.startJob(cfg, metrics)
 	}
-	return m, tea.Batch(cmds...)
+	return m, m.dashboard.Init()
 }
 
 func (m *AppModel) wizardFooterHints(width int) []keyHint {
@@ -356,7 +351,7 @@ func (m *AppModel) renderSidebar(railW, activeStep int) string {
 		)
 		dur := m.cfg.Duration.String()
 		if m.cfg.Duration == 0 {
-			dur = "30s"
+			dur = "unbounded"
 		}
 		lines = append(lines, renderKVRow(t, "duration", dur, labelW, railW, t.Body))
 	} else {

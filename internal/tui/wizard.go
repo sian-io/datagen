@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +71,29 @@ func compressionOptionsForFormat(format string) []huh.Option[string] {
 	}
 }
 
+func validateWizardProb(s string) (float64, error) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
+		return 0, fmt.Errorf("must be between 0 and 1")
+	}
+	return v, nil
+}
+
+func validateWizardRate(s string) (float64, error) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		return 0, fmt.Errorf("enter a positive number")
+	}
+	return v, nil
+}
+
+func validateWizardTarget(s string, _ string) error {
+	if strings.TrimSpace(s) == "" {
+		return fmt.Errorf("output target is required in interactive mode (use 'datagen run' for stdout)")
+	}
+	return nil
+}
+
 // NewWizardForm constructs the interactive configuration form styled with the
 // shared semantic theme and mode-aware step groups.
 func NewWizardForm(cfg *config.Config) *huh.Form {
@@ -108,9 +132,9 @@ func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) 
 
 	validateRateProb := func(dst *float64, onLate bool) func(string) error {
 		return func(s string) error {
-			v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-			if err != nil || v < 0 || v > 1 {
-				return fmt.Errorf("must be between 0 and 1")
+			v, err := validateWizardProb(s)
+			if err != nil {
+				return err
 			}
 			*dst = v
 			if onLate && v > 0 && cfg.Chaos.LateMaxDelay == 0 {
@@ -179,9 +203,9 @@ func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) 
 			Placeholder("100").
 			Value(&rateStr).
 			Validate(func(s string) error {
-				v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-				if err != nil || v <= 0 {
-					return fmt.Errorf("enter a positive number")
+				v, err := validateWizardRate(s)
+				if err != nil {
+					return err
 				}
 				cfg.Rate = v
 				return nil
@@ -265,10 +289,7 @@ func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) 
 			Placeholder("./tmp/output.ndjson").
 			Value(&cfg.Output.Target).
 			Validate(func(s string) error {
-				if strings.TrimSpace(s) == "" && cfg.Mode == "batch" {
-					return fmt.Errorf("output target is required in batch mode")
-				}
-				return nil
+				return validateWizardTarget(s, cfg.Mode)
 			}),
 	).
 		Title("Output Destination").

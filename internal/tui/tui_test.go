@@ -287,6 +287,76 @@ func TestDisplayWidthHelpers_UnicodeAndTruncation(t *testing.T) {
 	}
 }
 
+func TestWizardValidators_RejectNaNInfAndEmptyStreamTarget(t *testing.T) {
+	for _, bad := range []string{"NaN", "+Inf", "-Inf", "-0.1", "1.1", "abc"} {
+		if _, err := validateWizardProb(bad); err == nil {
+			t.Fatalf("expected validateWizardProb(%q) to fail", bad)
+		}
+	}
+	for _, bad := range []string{"NaN", "+Inf", "-Inf", "0", "-5", "abc"} {
+		if _, err := validateWizardRate(bad); err == nil {
+			t.Fatalf("expected validateWizardRate(%q) to fail", bad)
+		}
+	}
+	for _, mode := range []string{"batch", "stream"} {
+		for _, bad := range []string{"", "   "} {
+			if err := validateWizardTarget(bad, mode); err == nil {
+				t.Fatalf("expected validateWizardTarget(%q, %q) to fail", bad, mode)
+			}
+		}
+	}
+}
+
+func TestAppModel_SidebarShowsUnboundedForZeroStreamDuration(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Mode = "stream"
+	cfg.Duration = 0
+	app := NewAppModel(&cfg, nil, nil)
+
+	sidebar := app.renderSidebar(30, 1)
+	if !strings.Contains(sidebar, "unbounded") {
+		t.Fatalf("expected sidebar to show 'unbounded' for 0 duration, got:\n%s", sidebar)
+	}
+	if strings.Contains(sidebar, "30s") {
+		t.Fatalf("expected sidebar not to show '30s' for 0 duration, got:\n%s", sidebar)
+	}
+}
+
+func TestAppModel_TransitionToRunningStartsJobSynchronously(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Mode = "batch"
+	cfg.Rows = 100
+	cfg.Output.Target = "./tmp/out.ndjson"
+
+	started := false
+	canceled := false
+	app := NewAppModel(&cfg, func() { canceled = true }, func(config.Config, *engine.Metrics) {
+		started = true
+	})
+
+	_, cmd := app.transitionToRunning()
+	if !started {
+		t.Fatal("expected startJob to be called synchronously during transitionToRunning before returned tea.Cmd executes")
+	}
+	if app.phase != phaseRunning {
+		t.Fatalf("expected phaseRunning, got %v", app.phase)
+	}
+	if cmd == nil {
+		t.Fatal("expected dashboard init cmd")
+	}
+
+	next, _ := app.Update(doneMsg{err: nil})
+	am := next.(*AppModel)
+	if !am.dashboard.done {
+		t.Fatal("expected dashboard.done after doneMsg")
+	}
+
+	_, _ = am.Update(tea.KeyPressMsg(tea.Key{Code: 'q', Text: "q"}))
+	if !canceled {
+		t.Fatal("expected cancel to be called on 'q'")
+	}
+}
+
 func assertFitsFrame(t *testing.T, view string, maxW, maxH int) {
 	t.Helper()
 	lines := strings.Split(view, "\n")
