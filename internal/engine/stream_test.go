@@ -2,6 +2,8 @@ package engine_test
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -200,5 +202,122 @@ func TestStreamRunner_GracefulShutdownFlushesSink(t *testing.T) {
 	}
 	if cs.flushes.Load() != 1 || cs.closes.Load() != 1 {
 		t.Fatalf("expected Flush=1 Close=1, got Flush=%d Close=%d", cs.flushes.Load(), cs.closes.Load())
+	}
+}
+
+type recordingStreamSink struct {
+	mu       sync.Mutex
+	events   []preset.Event
+	writeErr error
+	flushErr error
+	closeErr error
+	flushes  int
+	closes   int
+}
+
+func (r *recordingStreamSink) Write(ev preset.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.writeErr != nil {
+		return r.writeErr
+	}
+	r.events = append(r.events, ev.Clone())
+	return nil
+}
+
+func (r *recordingStreamSink) Flush() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.flushes++
+	return r.flushErr
+}
+
+func (r *recordingStreamSink) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closes++
+	return r.closeErr
+}
+
+func TestStreamRunner_HonorsExplicitStartTime(t *testing.T) {
+	anchor := time.Date(2024, 6, 15, 12, 0, 0, 0, time.UTC)
+	cfg := config.DefaultConfig()
+	cfg.Mode = "stream"
+	cfg.Rate = 100
+	cfg.Duration = 100 * time.Millisecond
+	cfg.StartTime = anchor
+	cfg.StartTimeSet = true
+	cfg.Seed = 42
+	cfg.SeedSet = true
+	cfg.Output.Sink = "stdout"
+	cfg.ResolveDefaults()
+
+	rs := &recordingStreamSink{}
+	sr := engine.NewStreamRunner(
+		cfg,
+		func(uint64) preset.Generator { return iot.New(5, cfg.Seed) },
+		func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+		rs,
+		engine.NewMetrics(0, time.Now()),
+	)
+	if err := sr.Run(context.Background()); err != nil {
+		t.Fatalf("StreamRunner.Run: %v", err)
+	}
+	if len(rs.events) == 0 {
+		t.Fatal("expected emitted events")
+	}
+	maxTS := anchor.Add(5 * time.Second)
+	for i, ev := range rs.events {
+		if ev.EventTime.Before(anchor) || ev.EventTime.After(maxTS) {
+			t.Fatalf("event %d EventTime=%v outside [%v, %v]", i, ev.EventTime, anchor, maxTS)
+		}
+		if ev.IngestedAt.Before(anchor) || ev.IngestedAt.After(maxTS) {
+			t.Fatalf("event %d IngestedAt=%v outside [%v, %v]", i, ev.IngestedAt, anchor, maxTS)
+		}
+	}
+}
+
+func TestStreamRunner_PropagatesWriteFlushCloseErrors(t *testing.T) {
+	newCfg := func() config.Config {
+		cfg := config.DefaultConfig()
+		cfg.Mode = "stream"
+		cfg.Rate = 200
+		cfg.Duration = 50 * time.Millisecond
+		cfg.Seed = 42
+		cfg.SeedSet = true
+		cfg.Output.Sink = "stdout"
+		cfg.ResolveDefaults()
+		return cfg
+	}
+
+	writeErr := errors.New("write failed")
+	flushErr := errors.New("flush failed")
+	closeErr := errors.New("close failed")
+
+	for _, tc := range []struct {
+		name    string
+		sink    *recordingStreamSink
+		wantErr error
+	}{
+		{"write error", &recordingStreamSink{writeErr: writeErr}, writeErr},
+		{"flush error", &recordingStreamSink{flushErr: flushErr}, flushErr},
+		{"close error", &recordingStreamSink{closeErr: closeErr}, closeErr},
+		{"write takes precedence", &recordingStreamSink{writeErr: writeErr, flushErr: flushErr, closeErr: closeErr}, writeErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sr := engine.NewStreamRunner(
+				newCfg(),
+				func(uint64) preset.Generator { return iot.New(5, 42) },
+				func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+				tc.sink,
+				engine.NewMetrics(0, time.Now()),
+			)
+			if err := sr.Run(context.Background()); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("expected %v, got %v", tc.wantErr, err)
+			}
+			if tc.sink.flushes != 1 || tc.sink.closes != 1 {
+				t.Fatalf("expected Flush=1 Close=1, got Flush=%d Close=%d", tc.sink.flushes, tc.sink.closes)
+			}
+		})
 	}
 }

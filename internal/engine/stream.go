@@ -145,6 +145,11 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 	}
 
 	tokensCh := make(chan struct{}, max(workers*4, 16))
+	start := time.Now()
+	anchor := s.cfg.StartTime.UTC()
+	if s.cfg.StartTime.IsZero() {
+		anchor = start.UTC()
+	}
 	var writeMu sync.Mutex
 	var wg sync.WaitGroup
 
@@ -163,7 +168,7 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 					if !ok {
 						return
 					}
-					now := time.Now().UTC()
+					now := anchor.Add(time.Since(start))
 					ev := gen.Next(rng, now, workerID, seq)
 					seq++
 					emitted, delta := pipe.Apply(ev, rng, now)
@@ -202,9 +207,11 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 		})
 	}
 
-	start := time.Now()
 	lastRefill := start
 	var tokens float64
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
 
 	for {
 		if runCtx.Err() != nil {
@@ -217,10 +224,9 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 
 		if s.paused.Load() {
 			tokens = 0
-			timer := time.NewTimer(20 * time.Millisecond)
+			timer.Reset(20 * time.Millisecond)
 			select {
 			case <-runCtx.Done():
-				timer.Stop()
 			case <-timer.C:
 			}
 			continue
@@ -255,10 +261,9 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 		if waitDur > 20*time.Millisecond {
 			waitDur = 20 * time.Millisecond
 		}
-		timer := time.NewTimer(waitDur)
+		timer.Reset(waitDur)
 		select {
 		case <-runCtx.Done():
-			timer.Stop()
 		case <-timer.C:
 		}
 	}
