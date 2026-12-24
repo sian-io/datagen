@@ -48,15 +48,24 @@ type sessionState struct {
 	quantity  int
 }
 
-type Generator struct {
+type Catalog struct {
 	users    []string
 	products []product
-	session  sessionState
-	lastRNG  *rand.Rand
-	zipf     *rand.Zipf
 }
 
-func New(userCount, productCount int, seed uint64) *Generator {
+func Columns() []string {
+	out := make([]string, len(columns))
+	copy(out, columns)
+	return out
+}
+
+func CriticalFields() []string {
+	out := make([]string, len(criticalFields))
+	copy(out, criticalFields)
+	return out
+}
+
+func NewCatalog(userCount, productCount int, seed uint64) *Catalog {
 	if userCount <= 0 {
 		userCount = 1000
 	}
@@ -79,24 +88,39 @@ func New(userCount, productCount int, seed uint64) *Generator {
 		}
 	}
 
-	return &Generator{
+	return &Catalog{
 		users:    users,
 		products: products,
 	}
 }
 
+func (c *Catalog) NewGenerator() *Generator {
+	return &Generator{
+		users:    c.users,
+		products: c.products,
+	}
+}
+
+type Generator struct {
+	users    []string
+	products []product
+	session  sessionState
+	lastRNG  *rand.Rand
+	zipf     *rand.Zipf
+}
+
+func New(userCount, productCount int, seed uint64) *Generator {
+	return NewCatalog(userCount, productCount, seed).NewGenerator()
+}
+
 func (g *Generator) Name() string { return "ecommerce" }
 
 func (g *Generator) Columns() []string {
-	out := make([]string, len(columns))
-	copy(out, columns)
-	return out
+	return Columns()
 }
 
 func (g *Generator) CriticalFields() []string {
-	out := make([]string, len(criticalFields))
-	copy(out, criticalFields)
-	return out
+	return CriticalFields()
 }
 
 func (g *Generator) pickProduct(rng *rand.Rand) product {

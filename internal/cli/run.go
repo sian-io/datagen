@@ -40,18 +40,18 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 	var columns, criticalFields []string
 	switch cfg.Preset {
 	case "iot":
-		sample := iot.New(cfg.IoTDevices, cfg.Seed)
-		columns = sample.Columns()
-		criticalFields = sample.CriticalFields()
+		columns = iot.Columns()
+		criticalFields = iot.CriticalFields()
+		fleet := iot.NewFleet(cfg.IoTDevices, cfg.Seed)
 		genFactory = func(uint64) preset.Generator {
-			return iot.New(cfg.IoTDevices, cfg.Seed)
+			return fleet.NewGenerator()
 		}
 	case "ecommerce":
-		sample := ecommerce.New(cfg.EcommerceUsers, cfg.EcommerceProducts, cfg.Seed)
-		columns = sample.Columns()
-		criticalFields = sample.CriticalFields()
+		columns = ecommerce.Columns()
+		criticalFields = ecommerce.CriticalFields()
+		cat := ecommerce.NewCatalog(cfg.EcommerceUsers, cfg.EcommerceProducts, cfg.Seed)
 		genFactory = func(uint64) preset.Generator {
-			return ecommerce.New(cfg.EcommerceUsers, cfg.EcommerceProducts, cfg.Seed)
+			return cat.NewGenerator()
 		}
 	default:
 		return fmt.Errorf("preset %q is not implemented yet", cfg.Preset)

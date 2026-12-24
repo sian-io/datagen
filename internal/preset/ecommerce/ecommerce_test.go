@@ -147,3 +147,32 @@ func TestEcommerceGenerator_Deterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalog_SharedSlicesAndLowAlloc(t *testing.T) {
+	cat := NewCatalog(10_000, 1_000, 42)
+	ga := cat.NewGenerator()
+	gb := cat.NewGenerator()
+
+	if !slices.Equal(Columns(), ga.Columns()) {
+		t.Fatalf("Columns() mismatch: %v vs %v", Columns(), ga.Columns())
+	}
+	if !slices.Equal(CriticalFields(), ga.CriticalFields()) {
+		t.Fatalf("CriticalFields() mismatch: %v vs %v", CriticalFields(), ga.CriticalFields())
+	}
+
+	ts := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	ra := engine.NewBlockRNG(42, 0)
+	rb := engine.NewBlockRNG(42, 0)
+	ea := ga.Next(ra, ts, 0, 0)
+	eb := gb.Next(rb, ts, 0, 0)
+	if ea.EventID != eb.EventID || ea.Fields["user_id"] != eb.Fields["user_id"] {
+		t.Fatalf("expected identical catalog streams, got %+v vs %+v", ea.Fields, eb.Fields)
+	}
+
+	allocs := testing.AllocsPerRun(50, func() {
+		_ = cat.NewGenerator()
+	})
+	if allocs > 2 {
+		t.Fatalf("expected cat.NewGenerator() allocs <= 2, got %.1f", allocs)
+	}
+}

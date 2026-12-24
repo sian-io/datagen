@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/sian-io/datagen/internal/preset"
@@ -42,11 +43,23 @@ type deviceState struct {
 	battery     float64
 }
 
-type Generator struct {
+type Fleet struct {
 	devices []deviceState
 }
 
-func New(deviceCount int, seed uint64) *Generator {
+func Columns() []string {
+	out := make([]string, len(columns))
+	copy(out, columns)
+	return out
+}
+
+func CriticalFields() []string {
+	out := make([]string, len(criticalFields))
+	copy(out, criticalFields)
+	return out
+}
+
+func NewFleet(deviceCount int, seed uint64) *Fleet {
 	if deviceCount <= 0 {
 		deviceCount = 100
 	}
@@ -69,21 +82,31 @@ func New(deviceCount int, seed uint64) *Generator {
 			battery:     battery,
 		}
 	}
-	return &Generator{devices: devices}
+	return &Fleet{devices: devices}
+}
+
+func (f *Fleet) Len() int { return len(f.devices) }
+
+func (f *Fleet) NewGenerator() *Generator {
+	return &Generator{devices: slices.Clone(f.devices)}
+}
+
+type Generator struct {
+	devices []deviceState
+}
+
+func New(deviceCount int, seed uint64) *Generator {
+	return NewFleet(deviceCount, seed).NewGenerator()
 }
 
 func (g *Generator) Name() string { return "iot" }
 
 func (g *Generator) Columns() []string {
-	out := make([]string, len(columns))
-	copy(out, columns)
-	return out
+	return Columns()
 }
 
 func (g *Generator) CriticalFields() []string {
-	out := make([]string, len(criticalFields))
-	copy(out, criticalFields)
-	return out
+	return CriticalFields()
 }
 
 func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) preset.Event {

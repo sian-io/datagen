@@ -99,3 +99,33 @@ func TestIoTGenerator_DiurnalTemperatureCycle(t *testing.T) {
 		t.Fatalf("expected noon mean (%.2f) > midnight mean (%.2f)", sumNoon/n, sumMidnight/n)
 	}
 }
+
+func TestFleet_NewGeneratorDeterminismAndIsolation(t *testing.T) {
+	fleet := NewFleet(50, 42)
+	ga := fleet.NewGenerator()
+	gb := fleet.NewGenerator()
+
+	if !slices.Equal(Columns(), ga.Columns()) {
+		t.Fatalf("Columns() mismatch: %v vs %v", Columns(), ga.Columns())
+	}
+	if !slices.Equal(CriticalFields(), ga.CriticalFields()) {
+		t.Fatalf("CriticalFields() mismatch: %v vs %v", CriticalFields(), ga.CriticalFields())
+	}
+
+	ts := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	ra := engine.NewBlockRNG(42, 0)
+	rb := engine.NewBlockRNG(42, 0)
+	// Advance ga first to verify gb state is isolated.
+	ea := ga.Next(ra, ts, 0, 0)
+	eb := gb.Next(rb, ts, 0, 0)
+	if ea.EventID != eb.EventID || ea.Fields["temperature_c"] != eb.Fields["temperature_c"] {
+		t.Fatalf("expected isolated deterministic generators, got %+v vs %+v", ea.Fields, eb.Fields)
+	}
+
+	allocs := testing.AllocsPerRun(50, func() {
+		_ = fleet.NewGenerator()
+	})
+	if allocs > 3 {
+		t.Fatalf("expected fleet.NewGenerator() allocs <= 3, got %.1f", allocs)
+	}
+}
