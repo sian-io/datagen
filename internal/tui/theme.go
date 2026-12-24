@@ -18,7 +18,6 @@ type Theme struct {
 	IsDark bool
 
 	// Semantic palette tokens.
-	Bg           color.Color
 	Surface      color.Color
 	Text         color.Color
 	Muted        color.Color
@@ -39,7 +38,6 @@ type Theme struct {
 	AccentStyle   lipgloss.Style
 	SuccessStyle  lipgloss.Style
 	WarningStyle  lipgloss.Style
-	ErrorStyle    lipgloss.Style
 	Rule          lipgloss.Style
 	KeyStyle      lipgloss.Style
 	KeyDescStyle  lipgloss.Style
@@ -60,7 +58,6 @@ func NewTheme(isDark bool) Theme {
 
 	t := Theme{
 		IsDark:       isDark,
-		Bg:           lipgloss.NoColor{},
 		Surface:      ld(lipgloss.Color("#E4E4E4"), lipgloss.Color("#262626")),
 		Text:         ld(lipgloss.Color("#1C1C1C"), lipgloss.Color("#EEEEEE")),
 		Muted:        ld(lipgloss.Color("#626262"), lipgloss.Color("#8A8A8A")),
@@ -81,7 +78,6 @@ func NewTheme(isDark bool) Theme {
 	t.AccentStyle = lipgloss.NewStyle().Bold(true).Foreground(t.Accent)
 	t.SuccessStyle = lipgloss.NewStyle().Bold(true).Foreground(t.Success)
 	t.WarningStyle = lipgloss.NewStyle().Bold(true).Foreground(t.Warning)
-	t.ErrorStyle = lipgloss.NewStyle().Bold(true).Foreground(t.Error)
 	t.Rule = lipgloss.NewStyle().Foreground(t.BorderSubtle)
 	t.KeyStyle = lipgloss.NewStyle().Bold(true).Foreground(t.Text)
 	t.KeyDescStyle = lipgloss.NewStyle().Foreground(t.Muted)
@@ -210,12 +206,5 @@ func (t Theme) HuhStyles() *huh.Styles {
 func (t Theme) FixedHuhTheme() huh.Theme {
 	return huh.ThemeFunc(func(bool) *huh.Styles {
 		return t.HuhStyles()
-	})
-}
-
-// AdaptiveHuhTheme returns a huh.Theme that adapts dynamically to Huh's isDark flag.
-func AdaptiveHuhTheme() huh.Theme {
-	return huh.ThemeFunc(func(isDark bool) *huh.Styles {
-		return NewTheme(isDark).HuhStyles()
 	})
 }

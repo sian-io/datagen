@@ -160,24 +160,7 @@ func (r *BatchRunner) Run(ctx context.Context) (firstErr error) {
 				return err
 			}
 		}
-		if r.metrics != nil {
-			r.metrics.AddEvents(int64(len(res.events)))
-			if res.delta.Duplicates > 0 {
-				r.metrics.AddDuplicates(res.delta.Duplicates)
-			}
-			if res.delta.Late > 0 {
-				r.metrics.AddLate(res.delta.Late)
-			}
-			if res.delta.Nulls > 0 {
-				r.metrics.AddNulls(res.delta.Nulls)
-			}
-			if res.delta.Malformed > 0 {
-				r.metrics.AddMalformed(res.delta.Malformed)
-			}
-			if hasByteCounter {
-				r.metrics.SetBytes(bc.BytesWritten())
-			}
-		}
+		recordMetrics(r.metrics, int64(len(res.events)), res.delta, bc)
 		return nil
 	}
 

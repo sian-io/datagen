@@ -19,8 +19,6 @@ func NewLateRule(rate float64, maxDelay time.Duration) *LateRule {
 	}
 }
 
-func (r *LateRule) Name() string { return "late" }
-
 func (r *LateRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]preset.Event, StatsDelta) {
 	if r.maxDelay <= 0 || rng.Float64() >= r.rate {
 		return []preset.Event{ev}, StatsDelta{}

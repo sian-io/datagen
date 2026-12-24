@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/sian-io/datagen/internal/chaos"
 	"github.com/sian-io/datagen/internal/config"
@@ -118,14 +117,6 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 	}
 	if err != nil {
 		return err
-	}
-
-	if metrics == nil {
-		var target int64
-		if cfg.Mode == "batch" {
-			target = cfg.Rows
-		}
-		metrics = engine.NewMetrics(target, time.Now())
 	}
 
 	switch cfg.Mode {

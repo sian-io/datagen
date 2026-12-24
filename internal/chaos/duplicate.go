@@ -25,8 +25,6 @@ func NewDuplicateRule(rate float64, bufferSize int) *DuplicateRule {
 	}
 }
 
-func (r *DuplicateRule) Name() string { return "duplicate" }
-
 func (r *DuplicateRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]preset.Event, StatsDelta) {
 	var out []preset.Event
 	var delta StatsDelta

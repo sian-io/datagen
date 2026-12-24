@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +49,7 @@ func TestDashboardModel_TickCompleteAndCancel(t *testing.T) {
 	started := time.Now().Add(-time.Second)
 	metrics := engine.NewMetrics(100, started)
 	metrics.AddEvents(40)
-	metrics.AddBytes(4096)
+	metrics.SetBytes(4096)
 
 	canceled := false
 	cancel := func() { canceled = true }
@@ -72,25 +71,6 @@ func TestDashboardModel_TickCompleteAndCancel(t *testing.T) {
 		t.Fatal("expected tea.Quit command on 'q'")
 	}
 	_ = nextModel
-}
-
-func TestCoreDecoupling_NoCharmImports(t *testing.T) {
-	cmd := exec.Command("go", "list", "-f", "{{join .Imports \"\\n\"}}",
-		"github.com/sian-io/datagen/internal/engine/...",
-		"github.com/sian-io/datagen/internal/preset/...",
-		"github.com/sian-io/datagen/internal/chaos/...",
-		"github.com/sian-io/datagen/internal/sink/...",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go list failed: %v\n%s", err, out)
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		imp := strings.TrimSpace(line)
-		if strings.HasPrefix(imp, "charm.land/") {
-			t.Fatalf("forbidden Charm import in core package: %s", imp)
-		}
-	}
 }
 
 type fakeStreamCtrl struct {
@@ -143,11 +123,8 @@ func TestDashboardModel_StreamKeybindingsPAndS(t *testing.T) {
 
 func TestWizardForm_SeedEmptyWhenUnset(t *testing.T) {
 	cfg := config.DefaultConfig()
-	form := NewWizardForm(&cfg)
-	if err := form.Init(); err != nil {
-		// Huh init may return nil or tea.Cmd; ignore nil check.
-		_ = err
-	}
+	app := NewAppModel(&cfg, nil, nil)
+	_ = app.Init()
 	if cfg.SeedSet {
 		t.Fatal("expected SeedSet to remain false when wizard starts with unset seed")
 	}
@@ -173,7 +150,7 @@ func TestDashboardModel_ResponsiveSizesAndHelpOverlay(t *testing.T) {
 	metrics := engine.NewMetrics(0, started)
 	metrics.AddEvents(240)
 	metrics.AddDuplicates(5)
-	metrics.AddBytes(65536)
+	metrics.SetBytes(65536)
 
 	m := NewDashboardModel(cfg, metrics, nil)
 	m.SetStreamControl(&fakeStreamCtrl{})

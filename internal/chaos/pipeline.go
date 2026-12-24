@@ -25,7 +25,6 @@ func (d *StatsDelta) add(other StatsDelta) {
 }
 
 type Rule interface {
-	Name() string
 	Apply(ev preset.Event, rng *rand.Rand, now time.Time) ([]preset.Event, StatsDelta)
 }
 

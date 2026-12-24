@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -157,6 +158,11 @@ func FormatUUID(rng *rand.Rand) string {
 	out[23] = '-'
 	hex.Encode(out[24:36], b[10:16])
 	return string(out[:])
+}
+
+// Round2 rounds v to two decimal places.
+func Round2(v float64) float64 {
+	return math.Round(v*100) / 100
 }
 
 type Generator interface {

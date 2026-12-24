@@ -24,8 +24,6 @@ func NewNullRule(rate float64, targetFields []string) *NullRule {
 	}
 }
 
-func (r *NullRule) Name() string { return "null" }
-
 func (r *NullRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]preset.Event, StatsDelta) {
 	if rng.Float64() >= r.rate || len(ev.Fields) == 0 {
 		return []preset.Event{ev}, StatsDelta{}
@@ -56,8 +54,6 @@ type MalformedRule struct {
 func NewMalformedRule(rate float64) *MalformedRule {
 	return &MalformedRule{rate: rate}
 }
-
-func (r *MalformedRule) Name() string { return "malformed" }
 
 func (r *MalformedRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]preset.Event, StatsDelta) {
 	if rng.Float64() >= r.rate {

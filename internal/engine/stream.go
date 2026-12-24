@@ -12,13 +12,6 @@ import (
 	"github.com/sian-io/datagen/internal/sink"
 )
 
-type StreamController interface {
-	TogglePause() bool
-	IsPaused() bool
-	TriggerSpike(dur time.Duration)
-	InSpike() bool
-}
-
 type StreamRunner struct {
 	cfg          config.Config
 	genFactory   GeneratorFactory
@@ -189,12 +182,7 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 							return
 						}
 						writeMu.Unlock()
-						if s.metrics != nil {
-							s.metrics.AddEvents(1)
-							if hasByteCounter {
-								s.metrics.SetBytes(bc.BytesWritten())
-							}
-						}
+						recordMetrics(s.metrics, 1, chaos.StatsDelta{}, bc)
 						continue
 					}
 					emitted, delta = pipe.Apply(ev, rng, now)
@@ -210,24 +198,7 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 					}
 					writeMu.Unlock()
 
-					if s.metrics != nil {
-						s.metrics.AddEvents(int64(len(emitted)))
-						if delta.Duplicates > 0 {
-							s.metrics.AddDuplicates(delta.Duplicates)
-						}
-						if delta.Late > 0 {
-							s.metrics.AddLate(delta.Late)
-						}
-						if delta.Nulls > 0 {
-							s.metrics.AddNulls(delta.Nulls)
-						}
-						if delta.Malformed > 0 {
-							s.metrics.AddMalformed(delta.Malformed)
-						}
-						if hasByteCounter {
-							s.metrics.SetBytes(bc.BytesWritten())
-						}
-					}
+					recordMetrics(s.metrics, int64(len(emitted)), delta, bc)
 				}
 			}
 		})

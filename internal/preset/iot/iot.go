@@ -157,10 +157,10 @@ func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) pre
 		Fields: map[string]any{
 			"device_id":      d.id,
 			"sensor_type":    d.sensorType,
-			"temperature_c":  round2(d.temperature),
-			"humidity_pct":   round2(d.humidity),
-			"vibration_mm_s": round2(d.vibration),
-			"battery_pct":    round2(d.battery),
+			"temperature_c":  preset.Round2(d.temperature),
+			"humidity_pct":   preset.Round2(d.humidity),
+			"vibration_mm_s": preset.Round2(d.vibration),
+			"battery_pct":    preset.Round2(d.battery),
 		},
 	}
 }
@@ -173,8 +173,4 @@ func clamp(v, lo, hi float64) float64 {
 		return hi
 	}
 	return v
-}
-
-func round2(v float64) float64 {
-	return math.Round(v*100) / 100
 }

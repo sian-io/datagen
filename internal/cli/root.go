@@ -185,12 +185,7 @@ func newRunCmd() *cobra.Command {
 				cfg.Chaos.SpikeDur = flagCfg.Chaos.SpikeDur
 			}
 
-			var target int64
-			if cfg.Mode == "batch" {
-				target = cfg.Rows
-			}
-			metrics := engine.NewMetrics(target, time.Now())
-			return RunJob(cmd.Context(), cfg, metrics)
+			return RunJob(cmd.Context(), cfg, nil)
 		},
 	}
 

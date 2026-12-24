@@ -2,7 +2,6 @@ package ecommerce
 
 import (
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"time"
 
@@ -84,7 +83,7 @@ func NewCatalog(userCount, productCount int, seed uint64) *Catalog {
 		products[i] = product{
 			id:        fmt.Sprintf("prod-%04d", i+1),
 			category:  categories[i%len(categories)],
-			unitPrice: round2(9.99 + rng.Float64()*240.0),
+			unitPrice: preset.Round2(9.99 + rng.Float64()*240.0),
 		}
 	}
 
@@ -186,7 +185,7 @@ func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) pre
 		g.session.active = false
 	}
 
-	totalAmount := round2(float64(qty) * g.session.prod.unitPrice)
+	totalAmount := preset.Round2(float64(qty) * g.session.prod.unitPrice)
 
 	return preset.Event{
 		Preset:     "ecommerce",
@@ -207,8 +206,4 @@ func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) pre
 			"total_amount": totalAmount,
 		},
 	}
-}
-
-func round2(v float64) float64 {
-	return math.Round(v*100) / 100
 }

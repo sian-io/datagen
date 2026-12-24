@@ -94,12 +94,6 @@ func validateWizardTarget(s string, _ string) error {
 	return nil
 }
 
-// NewWizardForm constructs the interactive configuration form styled with the
-// shared semantic theme and mode-aware step groups.
-func NewWizardForm(cfg *config.Config) *huh.Form {
-	return newWizardFormWithTheme(cfg, AdaptiveHuhTheme(), true)
-}
-
 func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) *huh.Form {
 	rowsStr := strconv.FormatInt(cfg.Rows, 10)
 	rateStr := strconv.FormatFloat(cfg.Rate, 'f', -1, 64)

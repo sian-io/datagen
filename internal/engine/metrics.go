@@ -3,6 +3,9 @@ package engine
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/sian-io/datagen/internal/chaos"
+	"github.com/sian-io/datagen/internal/sink"
 )
 
 type MetricsSnapshot struct {
@@ -38,12 +41,33 @@ func NewMetrics(target int64, startedAt time.Time) *Metrics {
 }
 
 func (m *Metrics) AddEvents(n int64)     { m.events.Add(n) }
-func (m *Metrics) AddBytes(n int64)      { m.bytes.Add(n) }
 func (m *Metrics) SetBytes(n int64)      { m.bytes.Store(n) }
 func (m *Metrics) AddDuplicates(n int64) { m.duplicates.Add(n) }
 func (m *Metrics) AddLate(n int64)       { m.late.Add(n) }
 func (m *Metrics) AddNulls(n int64)      { m.nulls.Add(n) }
 func (m *Metrics) AddMalformed(n int64)  { m.malformed.Add(n) }
+
+func recordMetrics(m *Metrics, events int64, delta chaos.StatsDelta, bc sink.ByteCounter) {
+	if m == nil {
+		return
+	}
+	m.AddEvents(events)
+	if delta.Duplicates > 0 {
+		m.AddDuplicates(delta.Duplicates)
+	}
+	if delta.Late > 0 {
+		m.AddLate(delta.Late)
+	}
+	if delta.Nulls > 0 {
+		m.AddNulls(delta.Nulls)
+	}
+	if delta.Malformed > 0 {
+		m.AddMalformed(delta.Malformed)
+	}
+	if bc != nil {
+		m.SetBytes(bc.BytesWritten())
+	}
+}
 
 func (m *Metrics) Snapshot(now time.Time) MetricsSnapshot {
 	elapsed := now.Sub(m.startedAt)
