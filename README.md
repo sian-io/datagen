@@ -1,6 +1,14 @@
 # `datagen`
 
+[![CI](https://github.com/sian-io/datagen/actions/workflows/ci.yml/badge.svg)](https://github.com/sian-io/datagen/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A synthetic data generator in Go featuring an **interactive TUI** and a **headless CLI**, designed to test data pipelines and architectures with statistical realism, determinism, and configurable fault injection (chaos engineering).
+
+<p align="center">
+  <img src="docs/assets/stream-demo.gif" alt="datagen live streaming TUI dashboard with chaos telemetry and volume spike" width="900">
+</p>
 
 ---
 
@@ -18,20 +26,15 @@ When building data engineering projects (lakehouses, streaming pipelines, Medall
 
 ## Architecture
 
-```text
-TUI (Huh + Bubble Tea) ──┐
-                         ├──► Config ──► Core Engine (Worker Pool + Per-Block PCG)
-CLI / YAML (Cobra) ──────┘                    │
-                                              ▼
-                                       Domain Presets (ecommerce | iot)
-                                              │
-                                              ▼
-                                       Chaos Middleware (dup | late | null | corrupt | spike)
-                                              │
-                         ┌────────────────────┴────────────────────┐
-                         ▼                                         ▼
-              Batch Sinks (NDJSON, CSV,                 Streaming Sinks (stdout,
-              Parquet -> Local / S3 / MinIO)            HTTP micro-batch, Kafka)
+```mermaid
+flowchart TD
+    TUI["TUI (Huh + Bubble Tea)"] --> Config["Config"]
+    CLI["CLI / YAML (Cobra)"] --> Config
+    Config --> Engine["Core Engine (Worker Pool + Per-Block PCG)"]
+    Engine --> Presets["Domain Presets (ecommerce, iot)"]
+    Presets --> Chaos["Chaos Middleware (dup, late, null, corrupt, spike)"]
+    Chaos --> Batch["Batch Sinks (NDJSON, CSV, Parquet → Local, S3, MinIO)"]
+    Chaos --> Stream["Streaming Sinks (stdout, HTTP micro-batch, Kafka)"]
 ```
 
 ---
