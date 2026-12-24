@@ -64,12 +64,17 @@ func (r *MalformedRule) Apply(ev preset.Event, rng *rand.Rand, _ time.Time) ([]p
 	cp.Malformed = true
 
 	if rng.IntN(2) == 1 && len(cp.Fields) > 0 {
+		var numericKeys []string
 		for _, k := range slices.Sorted(maps.Keys(cp.Fields)) {
 			switch cp.Fields[k].(type) {
 			case float64, float32, int, int32, int64, uint, uint32, uint64:
-				cp.Fields[k] = "CORRUPT_TYPE"
-				return []preset.Event{cp}, StatsDelta{Malformed: 1}
+				numericKeys = append(numericKeys, k)
 			}
+		}
+		if len(numericKeys) > 0 {
+			k := numericKeys[rng.IntN(len(numericKeys))]
+			cp.Fields[k] = "CORRUPT_TYPE"
+			return []preset.Event{cp}, StatsDelta{Malformed: 1}
 		}
 	}
 

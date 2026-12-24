@@ -205,3 +205,22 @@ func TestPipeline_IsEmpty(t *testing.T) {
 		t.Fatal("expected non-empty Pipeline.IsEmpty() == false")
 	}
 }
+
+func TestMalformedRule_CorruptsMultipleNumericFields(t *testing.T) {
+	rule := NewMalformedRule(1.0)
+	rng := rand.New(rand.NewPCG(42, 9))
+
+	corrupted := make(map[string]int)
+	for i := range 200 {
+		ev := makeEvent(i)
+		out, _ := rule.Apply(ev, rng, ev.EventTime)
+		for k, v := range out[0].Fields {
+			if s, ok := v.(string); ok && s == "CORRUPT_TYPE" {
+				corrupted[k]++
+			}
+		}
+	}
+	if corrupted["humidity_pct"] == 0 || corrupted["temperature_c"] == 0 {
+		t.Fatalf("expected both humidity_pct and temperature_c corrupted, got %+v", corrupted)
+	}
+}
