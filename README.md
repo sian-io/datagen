@@ -134,6 +134,7 @@ datagen run --config datagen.yaml
 
 ## Documentation
 
+* [`CONTRIBUTING.md`](CONTRIBUTING.md) — Branch protection (`main` requires pull requests from feature branches), Conventional Commits, and required CI checks (`Vet, Test, and Build` and `Integration Tests (MinIO & Redpanda)`).
 * [`docs/PLAN.md`](docs/PLAN.md) — Phased implementation plan and acceptance criteria.
 * [`docs/adr/adr_001_decoupled_core_tui_and_headless_cli.md`](docs/adr/adr_001_decoupled_core_tui_and_headless_cli.md) — Decoupled core with Charm TUI and headless CLI.
 * [`docs/adr/adr_002_deterministic_partitioned_prng.md`](docs/adr/adr_002_deterministic_partitioned_prng.md) — Concurrent determinism via block-partitioned PRNG.
@@ -144,6 +145,16 @@ datagen run --config datagen.yaml
 ## Testing & Benchmarks
 
 ```bash
-make test    # Unit tests, determinism (golden tests), and chaos statistical tests
-make bench   # Throughput (events/s) and memory allocation benchmarks
+make ci                # Lint (go vet), race-enabled tests, and static binary build
+make test              # Unit tests, determinism (golden tests), and chaos statistical tests
+make test-integration  # S3/MinIO and Kafka/Redpanda integration tests (requires docker-compose.test.yml)
+make bench             # Throughput (events/s) and memory allocation benchmarks
+```
+
+To start and tear down the integration test services locally:
+
+```bash
+docker compose -f docker-compose.test.yml up -d --wait
+make test-integration
+docker compose -f docker-compose.test.yml down -v
 ```
