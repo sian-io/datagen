@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"image/color"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/sian-io/datagen/internal/config"
 	"github.com/sian-io/datagen/internal/engine"
@@ -156,5 +158,144 @@ func TestWizardForm_SeedEmptyWhenUnset(t *testing.T) {
 	cfg.SeedSet = true
 	if got := initialSeedString(cfg); got != "0" {
 		t.Fatalf("expected \"0\" when SeedSet=true and Seed=0, got %q", got)
+	}
+}
+
+func TestDashboardModel_ResponsiveSizesAndHelpOverlay(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Mode = "stream"
+	cfg.Preset = "ecommerce"
+	cfg.Duration = 30 * time.Second
+	cfg.Output.Target = "/tmp/very/long/path/to/synthetic/events_output.ndjson"
+	cfg.Chaos.DuplicateRate = 0.02
+
+	started := time.Now().Add(-2 * time.Second)
+	metrics := engine.NewMetrics(0, started)
+	metrics.AddEvents(240)
+	metrics.AddDuplicates(5)
+	metrics.AddBytes(65536)
+
+	m := NewDashboardModel(cfg, metrics, nil)
+	m.SetStreamControl(&fakeStreamCtrl{})
+
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{
+		{"wide_120x36", 120, 36},
+		{"narrow_80x24", 80, 24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next, _ := m.Update(tea.WindowSizeMsg{Width: tc.w, Height: tc.h})
+			dm := next.(DashboardModel)
+			next, _ = dm.Update(tickMsg(time.Now()))
+			dm = next.(DashboardModel)
+
+			v := dm.View()
+			if !v.AltScreen {
+				t.Fatal("expected AltScreen enabled")
+			}
+			assertFitsFrame(t, v.Content, tc.w, tc.h)
+
+			// Help modal toggle (? opens, esc closes).
+			next, _ = dm.Update(tea.KeyPressMsg(tea.Key{Code: '?', Text: "?"}))
+			dm = next.(DashboardModel)
+			hv := dm.View().Content
+			if !strings.Contains(hv, "Keyboard Shortcuts") {
+				t.Fatalf("expected help overlay on '?', got:\n%s", hv)
+			}
+			assertFitsFrame(t, hv, tc.w, tc.h)
+
+			next, _ = dm.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+			dm = next.(DashboardModel)
+			if strings.Contains(dm.View().Content, "Keyboard Shortcuts") {
+				t.Fatal("expected help overlay closed on Esc")
+			}
+		})
+	}
+
+	// Below minimum size shows polite resize guard instead of broken layout.
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	smallView := next.(DashboardModel).View().Content
+	if !strings.Contains(smallView, "Terminal too small") {
+		t.Fatalf("expected minimum size notice, got:\n%s", smallView)
+	}
+}
+
+func TestAppModel_ResponsiveWizardAndThemeAdaptation(t *testing.T) {
+	cfg := config.DefaultConfig()
+	app := NewAppModel(&cfg, nil, nil)
+	_ = app.Init()
+
+	// Wide layout renders sidebar rail + form within exact frame.
+	_, _ = app.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	wideView := app.View().Content
+	if !strings.Contains(wideView, "STEPS") || !strings.Contains(wideView, "SUMMARY") {
+		t.Fatalf("expected sidebar STEPS and SUMMARY in 120x36 wizard, got:\n%s", wideView)
+	}
+	assertFitsFrame(t, wideView, 120, 36)
+
+	// Narrow layout collapses sidebar into compact step strip within 80x24.
+	_, _ = app.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	narrowView := app.View().Content
+	if strings.Contains(narrowView, "SUMMARY") {
+		t.Fatalf("expected sidebar SUMMARY collapsed at 80x24, got:\n%s", narrowView)
+	}
+	if !strings.Contains(narrowView, "1 Target") || !strings.Contains(narrowView, "ctrl+c") {
+		t.Fatalf("expected compact step strip and ctrl+c hint at 80x24, got:\n%s", narrowView)
+	}
+	assertFitsFrame(t, narrowView, 80, 24)
+
+	// Dynamic light background theme adaptation via BackgroundColorMsg.
+	_, _ = app.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 250, G: 250, B: 250, A: 255}})
+	if app.theme.IsDark {
+		t.Fatal("expected light theme after light BackgroundColorMsg")
+	}
+	_, _ = app.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 18, G: 18, B: 22, A: 255}})
+	if !app.theme.IsDark {
+		t.Fatal("expected dark theme after dark BackgroundColorMsg")
+	}
+
+	// Help modal toggles cleanly on Select field.
+	_, _ = app.Update(tea.KeyPressMsg(tea.Key{Code: '?', Text: "?"}))
+	if !strings.Contains(app.View().Content, "Keyboard Shortcuts") {
+		t.Fatal("expected wizard help modal on '?'")
+	}
+	_, _ = app.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+	if strings.Contains(app.View().Content, "Keyboard Shortcuts") {
+		t.Fatal("expected wizard help modal closed on Esc")
+	}
+}
+
+func TestDisplayWidthHelpers_UnicodeAndTruncation(t *testing.T) {
+	if got := truncatePlain("hello world", 8); lipgloss.Width(got) > 8 || !strings.HasSuffix(got, "…") {
+		t.Fatalf("unexpected ascii truncation: %q (w=%d)", got, lipgloss.Width(got))
+	}
+	// Wide CJK characters (2 display cells each).
+	cjk := "日本語テスト文字列"
+	gotCJK := truncatePlain(cjk, 7)
+	if w := lipgloss.Width(gotCJK); w > 7 {
+		t.Fatalf("expected CJK display width <= 7, got %d (%q)", w, gotCJK)
+	}
+	// Left-truncation preserves filename.
+	p := truncatePathLeft("/very/deep/nested/directory/events.parquet", 20)
+	if !strings.HasPrefix(p, "…") || !strings.HasSuffix(p, "events.parquet") || lipgloss.Width(p) > 20 {
+		t.Fatalf("unexpected left-truncated path: %q (w=%d)", p, lipgloss.Width(p))
+	}
+	if formatInt(100000) != "100,000" || formatInt(40) != "40" {
+		t.Fatalf("unexpected formatInt output: %q / %q", formatInt(100000), formatInt(40))
+	}
+}
+
+func assertFitsFrame(t *testing.T, view string, maxW, maxH int) {
+	t.Helper()
+	lines := strings.Split(view, "\n")
+	if len(lines) > maxH {
+		t.Fatalf("view height %d exceeds terminal height %d", len(lines), maxH)
+	}
+	for i, line := range lines {
+		if w := lipgloss.Width(line); w > maxW {
+			t.Fatalf("line %d width %d exceeds terminal width %d: %q", i+1, w, maxW, line)
+		}
 	}
 }
