@@ -1,4 +1,4 @@
-.PHONY: build test test-integration bench lint
+.PHONY: build test test-integration bench lint ci
 
 build:
 	CGO_ENABLED=0 go build -o ./bin/datagen ./cmd/datagen
@@ -14,3 +14,5 @@ bench:
 
 lint:
 	go vet ./...
+
+ci: lint test build
