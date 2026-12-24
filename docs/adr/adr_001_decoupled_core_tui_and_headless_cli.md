@@ -1,6 +1,6 @@
 ## ADR 001: Decoupled Core with Charm TUI and Headless CLI
 
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-16
 
 ### Context

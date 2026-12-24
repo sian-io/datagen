@@ -1,6 +1,6 @@
 ## ADR 002: Concurrent Determinism via Block-Partitioned PRNG
 
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-16
 
 ### Context
