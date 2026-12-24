@@ -147,6 +147,9 @@ func (c Config) Validate() error {
 		if math.IsNaN(c.Rate) || math.IsInf(c.Rate, 0) || c.Rate <= 0 {
 			return errors.New("rate must be finite and > 0 in stream mode")
 		}
+		if c.Duration < 0 {
+			return errors.New("duration must be >= 0 in stream mode")
+		}
 	default:
 		return fmt.Errorf("invalid mode %q (must be batch or stream)", c.Mode)
 	}
@@ -174,12 +177,18 @@ func (c Config) Validate() error {
 		return errors.New("late_max_delay must be > 0 when late_rate > 0")
 	}
 
+	if c.Chaos.SpikeEvery < 0 {
+		return errors.New("spike_every must be >= 0")
+	}
 	if c.Chaos.SpikeEvery > 0 {
 		if math.IsNaN(c.Chaos.SpikeMult) || math.IsInf(c.Chaos.SpikeMult, 0) || c.Chaos.SpikeMult <= 1 {
 			return errors.New("spike_mult must be finite and > 1 when spike_every > 0")
 		}
 		if c.Chaos.SpikeDur <= 0 {
 			return errors.New("spike_dur must be > 0 when spike_every > 0")
+		}
+		if c.Chaos.SpikeDur >= c.Chaos.SpikeEvery {
+			return errors.New("spike_dur must be < spike_every when spike_every > 0")
 		}
 	}
 
@@ -209,6 +218,9 @@ func (c Config) Validate() error {
 			return errors.New("output target is required for file sink")
 		}
 	case "stdout":
+		if err := validateNDJSONOnlySink(c.Output); err != nil {
+			return err
+		}
 	case "s3":
 		if !strings.HasPrefix(c.Output.Target, "s3://") {
 			return fmt.Errorf("s3 sink requires target starting with s3://, got %q", c.Output.Target)
@@ -216,6 +228,9 @@ func (c Config) Validate() error {
 	case "http":
 		if strings.TrimSpace(c.Output.Target) == "" {
 			return errors.New("http sink requires a target URL")
+		}
+		if err := validateNDJSONOnlySink(c.Output); err != nil {
+			return err
 		}
 	case "kafka":
 		if len(c.Output.KafkaBrokers) == 0 {
@@ -229,6 +244,9 @@ func (c Config) Validate() error {
 		default:
 			return fmt.Errorf("invalid kafka_key %q (must be event_id, device_id, or user_id)", c.Output.KafkaKey)
 		}
+		if err := validateNDJSONOnlySink(c.Output); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("invalid sink %q (must be file, stdout, s3, http, or kafka)", c.Output.Sink)
 	}
@@ -239,6 +257,16 @@ func (c Config) Validate() error {
 func validateRate(name string, v float64) error {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1 {
 		return fmt.Errorf("%s must be between 0 and 1, got %v", name, v)
+	}
+	return nil
+}
+
+func validateNDJSONOnlySink(out OutputConfig) error {
+	if out.Format != "" && out.Format != "ndjson" {
+		return fmt.Errorf("sink %q only supports ndjson format, got %q", out.Sink, out.Format)
+	}
+	if out.Compression != "" && out.Compression != "none" {
+		return fmt.Errorf("sink %q does not support compression %q", out.Sink, out.Compression)
 	}
 	return nil
 }

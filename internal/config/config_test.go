@@ -101,6 +101,15 @@ func TestValidate_RejectsInvalidCombinations(t *testing.T) {
 		{"http without url", func(c *Config) { c.Output.Sink = "http"; c.Output.Target = "" }},
 		{"spike without mult", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = time.Minute; c.Chaos.SpikeMult = 1; c.Chaos.SpikeDur = 5 * time.Second }},
 		{"spike without dur", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = time.Minute; c.Chaos.SpikeMult = 3; c.Chaos.SpikeDur = 0 }},
+		{"stream negative duration", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Duration = -5 * time.Second; c.Output.Sink = "stdout" }},
+		{"spike negative every", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = -time.Minute; c.Chaos.SpikeMult = 2; c.Chaos.SpikeDur = 5 * time.Second }},
+		{"spike dur >= every", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Chaos.SpikeEvery = time.Minute; c.Chaos.SpikeMult = 2; c.Chaos.SpikeDur = time.Minute }},
+		{"stdout with csv format", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Output.Format = "csv" }},
+		{"stdout with gzip compression", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "stdout"; c.Output.Compression = "gzip" }},
+		{"http with parquet format", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "http"; c.Output.Target = "http://localhost:8080"; c.Output.Format = "parquet" }},
+		{"http with zstd compression", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "http"; c.Output.Target = "http://localhost:8080"; c.Output.Compression = "zstd" }},
+		{"kafka with csv format", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "kafka"; c.Output.KafkaBrokers = []string{"localhost:9092"}; c.Output.KafkaTopic = "t"; c.Output.Format = "csv" }},
+		{"kafka with gzip compression", func(c *Config) { c.Mode = "stream"; c.Rate = 10; c.Output.Sink = "kafka"; c.Output.KafkaBrokers = []string{"localhost:9092"}; c.Output.KafkaTopic = "t"; c.Output.Compression = "gzip" }},
 	}
 
 	for _, tc := range cases {
