@@ -304,11 +304,9 @@ func TestWizardValidators_RejectNaNInfAndEmptyStreamTarget(t *testing.T) {
 			t.Fatalf("expected validateWizardRate(%q) to fail", bad)
 		}
 	}
-	for _, mode := range []string{"batch", "stream"} {
-		for _, bad := range []string{"", "   "} {
-			if err := validateWizardTarget(bad, mode); err == nil {
-				t.Fatalf("expected validateWizardTarget(%q, %q) to fail", bad, mode)
-			}
+	for _, bad := range []string{"", "   "} {
+		if err := validateWizardTarget(bad); err == nil {
+			t.Fatalf("expected validateWizardTarget(%q) to fail", bad)
 		}
 	}
 }
@@ -319,6 +317,12 @@ func TestAppModel_SidebarShowsUnboundedForZeroStreamDuration(t *testing.T) {
 	cfg.Duration = 0
 	app := NewAppModel(&cfg, nil, nil)
 
+	initialSidebar := app.renderSidebar(30, 1)
+	if !strings.Contains(initialSidebar, "30s") {
+		t.Fatalf("expected initial sidebar to match 30s input default, got:\n%s", initialSidebar)
+	}
+
+	app.cfg.Duration = 0
 	sidebar := app.renderSidebar(30, 1)
 	if !strings.Contains(sidebar, "unbounded") {
 		t.Fatalf("expected sidebar to show 'unbounded' for 0 duration, got:\n%s", sidebar)

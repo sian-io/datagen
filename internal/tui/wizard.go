@@ -87,7 +87,7 @@ func validateWizardRate(s string) (float64, error) {
 	return v, nil
 }
 
-func validateWizardTarget(s string, _ string) error {
+func validateWizardTarget(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return fmt.Errorf("output target is required in interactive mode (use 'datagen run' for stdout)")
 	}
@@ -97,10 +97,10 @@ func validateWizardTarget(s string, _ string) error {
 func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) *huh.Form {
 	rowsStr := strconv.FormatInt(cfg.Rows, 10)
 	rateStr := strconv.FormatFloat(cfg.Rate, 'f', -1, 64)
-	durStr := cfg.Duration.String()
 	if cfg.Duration == 0 {
-		durStr = "30s"
+		cfg.Duration = 30 * time.Second
 	}
+	durStr := cfg.Duration.String()
 	seedStr := initialSeedString(*cfg)
 	dupStr := strconv.FormatFloat(cfg.Chaos.DuplicateRate, 'f', -1, 64)
 	lateStr := strconv.FormatFloat(cfg.Chaos.LateRate, 'f', -1, 64)
@@ -282,9 +282,7 @@ func newWizardFormWithTheme(cfg *config.Config, theme huh.Theme, showHelp bool) 
 			Prompt("› ").
 			Placeholder("./tmp/output.ndjson").
 			Value(&cfg.Output.Target).
-			Validate(func(s string) error {
-				return validateWizardTarget(s, cfg.Mode)
-			}),
+			Validate(validateWizardTarget),
 	).
 		Title("Output Destination").
 		Description("Select serialization format, compression codec, and destination path.")
