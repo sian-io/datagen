@@ -144,7 +144,7 @@
   - `func (c *Config) ResolveDefaults()`
   - `func (c Config) Validate() error`
 
-- [ ] **Step 1: Create `go.mod`, `Makefile`, and `.gitignore`**
+- [x] **Step 1: Create `go.mod`, `Makefile`, and `.gitignore`**
 
 Create `go.mod` with module `github.com/sian-io/datagen` and `go 1.27`.
 Create `.gitignore` ignoring `/bin/`, `/tmp/`, `/.superpowers/`, and `*.parquet` generated outside test fixtures.
@@ -154,7 +154,7 @@ Create `Makefile` with targets:
 - `bench`: `go test -bench=. -benchmem ./...`
 - `lint`: `go vet ./...`
 
-- [ ] **Step 2: Write failing configuration tests in `internal/config/config_test.go`**
+- [x] **Step 2: Write failing configuration tests in `internal/config/config_test.go`**
 
 ```go
 package config
@@ -270,24 +270,24 @@ func TestValidate_RejectsInvalidCombinations(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Run test to verify it fails**
+- [x] **Step 3: Run test to verify it fails**
 
 Run: `go test ./internal/config -v`
 Expected: FAIL with undefined `DefaultConfig`, `Config`, `DefaultBatchStartTime`.
 
-- [ ] **Step 4: Implement `internal/config/config.go`**
+- [x] **Step 4: Implement `internal/config/config.go`**
 
 Implement `OutputConfig`, `ChaosConfig`, `Config`, `DefaultBatchStartTime`, `DefaultConfig() Config`, `(c *Config) ResolveDefaults()`, and `(c Config) Validate() error`:
 - `DefaultConfig()` sets `Mode: "batch"`, `Preset: "iot"`, `Rows: 100_000`, `Rate: 100`, `Workers: runtime.NumCPU()`, `IoTDevices: 100`, `EcommerceUsers: 1000`, `EcommerceProducts: 200`, `Output.Format: "ndjson"`, `Output.Compression: "none"`, `Output.HTTPBatchSize: 100`, `Output.HTTPTimeout: 10 * time.Second`, `Output.S3Region: "us-east-1"`, `Output.KafkaKey: "event_id"`.
 - `ResolveDefaults()` sets `Workers = runtime.NumCPU()` (min 1) if `<= 0`; generates a non-zero `uint64` seed from `crypto/rand` only when `!c.SeedSet` (preserving explicit `Seed == 0`); sets `StartTime = DefaultBatchStartTime` when `!c.StartTimeSet` and `Mode == "batch"` (or `time.Now().UTC()` in `stream` mode if zero); infers `Output.Sink = "s3"` when `strings.HasPrefix(Output.Target, "s3://")` and `Sink == ""`, else `"file"` when `Sink == ""`.
 - `Validate()` validates mode (`batch`|`stream`), preset (`iot`|`ecommerce`), positive `Rows` (in batch mode), positive `Rate` (in stream mode), all chaos rates in `[0, 1]`, `LateMaxDelay > 0` when `LateRate > 0`, `SpikeMult > 1` and `SpikeDur > 0` when `SpikeEvery > 0`, allowed format (`ndjson`|`csv`|`parquet`), compression compatibility (`ndjson`/`csv`: `none`|`gzip`|`zstd`; `parquet`: `none`|`snappy`|`zstd`), rejects `parquet` + `MalformedRate > 0`, and validates sink-specific requirements (`file`, `stdout`, `s3`, `http`, `kafka` with `KafkaKey` in `event_id`|`device_id`|`user_id`).
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `go test -race ./internal/config -v && go vet ./internal/config`
 Expected: PASS (all 6 test functions pass, zero vet warnings).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod Makefile .gitignore internal/config/config.go internal/config/config_test.go
@@ -331,7 +331,7 @@ git commit -m "feat: bootstrap go module, makefile, and config package"
   - `type sink.Sink interface { Write(ev preset.Event) error; Flush() error; Close() error }`
   - `type sink.ByteCounter interface { BytesWritten() int64 }`
 
-- [ ] **Step 1: Write failing tests in `internal/engine/rng_metrics_test.go` and `internal/preset/preset_test.go`**
+- [x] **Step 1: Write failing tests in `internal/engine/rng_metrics_test.go` and `internal/preset/preset_test.go`**
 
 In `internal/engine/rng_metrics_test.go`:
 - `TestNewBlockRNG_DeterministicAndPartitioned`: two `NewBlockRNG(42, 7)` streams emit identical first 10 `Uint64()` values; `NewBlockRNG(42, 7)` differs from `NewBlockRNG(42, 8)`.
@@ -342,24 +342,24 @@ In `internal/preset/preset_test.go`:
 - `TestEvent_FlatMapAndKeyValue`: `FlatMap()` includes `event_id`, `event_time` (RFC3339Nano string), `ingested_at` (RFC3339Nano string), and all `Fields` entries; `KeyValue("event_id")` returns `EventID`, `KeyValue("device_id")` returns string value from `Fields`.
 - `TestFormatUUID_DeterministicV4Shape`: two calls with `rand.New(rand.NewPCG(1, 2))` return identical 36-char UUID v4 strings (`uuid[14] == '4'`, variant nibble in `89ab`).
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/engine ./internal/preset -v`
 Expected: FAIL with undefined symbols / missing packages.
 
-- [ ] **Step 3: Implement `rng.go`, `metrics.go`, `preset.go`, and `sink.go`**
+- [x] **Step 3: Implement `rng.go`, `metrics.go`, `preset.go`, and `sink.go`**
 
 - `internal/engine/rng.go`: `NewBlockRNG` and `NewWorkerRNG` return `rand.New(rand.NewPCG(seed, id))`.
 - `internal/engine/metrics.go`: store counters in `atomic.Int64`; `Snapshot(now)` divides `Events` by `elapsed.Seconds()` and `Bytes / (1024*1024)` by `elapsed.Seconds()` (guarding `elapsed <= 0`).
 - `internal/preset/preset.go`: implement `Event`, `Clone()` (via `maps.Clone` + byte slice copy), `FlatMap()`, `KeyValue(field)`, `FormatUUID(rng)` (two `rng.Uint64()` calls formatted with RFC 4122 v4 version/variant bits), and `Generator`.
 - `internal/sink/sink.go`: declare `Sink` and `ByteCounter` interfaces.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/engine ./internal/preset ./internal/sink -v && go vet ./internal/engine ./internal/preset ./internal/sink`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/engine/rng.go internal/engine/metrics.go internal/engine/rng_metrics_test.go internal/preset/preset.go internal/preset/preset_test.go internal/sink/sink.go
@@ -381,30 +381,30 @@ git commit -m "feat: add core preset/sink contracts, partitioned PCG RNG, and at
   - Columns: `[]string{"event_id", "device_id", "sensor_type", "event_time", "ingested_at", "temperature_c", "humidity_pct", "vibration_mm_s", "battery_pct"}`.
   - CriticalFields: `[]string{"device_id", "temperature_c", "humidity_pct", "vibration_mm_s"}`.
 
-- [ ] **Step 1: Write failing tests in `internal/preset/iot/iot_test.go`**
+- [x] **Step 1: Write failing tests in `internal/preset/iot/iot_test.go`**
 
 - `TestIoTGenerator_Deterministic`: two `iot.New(25, 42)` instances with identical `engine.NewBlockRNG(42, 0)` and timestamp emit identical `EventID` and `Fields` over 100 events.
 - `TestIoTGenerator_FleetSizeAndColumns`: `iot.New(0, 1)` defaults to 100 devices; `Columns()` returns the 9 exact column names; `Name()` returns `"iot"`.
 - `TestIoTGenerator_SmoothRandomWalkBounds`: generate 1,000 events for `iot.New(5, 99)` and assert `0 <= humidity_pct <= 100`, `vibration_mm_s >= 0`, `5 <= battery_pct <= 100`, and consecutive readings for the same device do not jump by `> 15°C`.
 - `TestIoTGenerator_DiurnalTemperatureCycle`: compare mean `temperature_c` at `00:00` vs `12:00` UTC across 200 devices and assert `noonMean > midnightMean`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/preset/iot -v`
 Expected: FAIL with missing package `internal/preset/iot`.
 
-- [ ] **Step 3: Implement `internal/preset/iot/iot.go`**
+- [x] **Step 3: Implement `internal/preset/iot/iot.go`**
 
 - `New(deviceCount int, seed uint64)` defaults `deviceCount = 100` when `<= 0`.
 - Uses `rand.New(rand.NewPCG(seed, 0x107))` to initialize each device (`dev-0001`..`dev-NNNN`) with `sensor_type` cycling `hvac`, `motor`, `compressor`, `turbine`, and baselines for `temperature_c`, `humidity_pct`, `vibration_mm_s`, `battery_pct`.
 - `Next(rng, now, blockID, seq)` picks device `idx = int(seq % uint64(len(g.devices)))`, updates mean-reverting walk `x += alpha*(target-x) + sigma*rng.NormFloat64()` where temperature target includes diurnal cycle `4.0 * math.Sin(2*math.Pi*(hour-6)/24)`, clamps `humidity_pct` to `[0, 100]`, `vibration_mm_s` to `[0, ∞)`, drains `battery_pct` (wrapping to `100` when `< 5`), rounds floats to 2 decimal places, and returns `preset.Event` with `Preset: "iot"`, `EventID: preset.FormatUUID(rng)`, `EventTime: now`, `IngestedAt: now`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/preset/iot -v && go vet ./internal/preset/iot`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/preset/iot/iot.go internal/preset/iot/iot_test.go
@@ -434,30 +434,30 @@ git commit -m "feat: implement deterministic IoT preset with mean-reverting rand
   - `func NewNullRule(rate float64, targetFields []string) *NullRule`
   - `func NewFromConfig(cfg config.ChaosConfig, criticalFields []string) *Pipeline`
 
-- [ ] **Step 1: Write failing tests in `internal/chaos/chaos_test.go`**
+- [x] **Step 1: Write failing tests in `internal/chaos/chaos_test.go`**
 
 - `TestDuplicateRule_StatisticalRate100k`: feed 100,000 events with `NewDuplicateRule(0.05, DefaultDupBufferSize)` and `rand.New(rand.NewPCG(42, 0))`; assert observed duplicate rate `float64(totalDups) / 100000` is in `[0.045, 0.055]`, every emitted duplicate matches an earlier `EventID`, and mutating a duplicate's `Fields` does not mutate the original.
 - `TestDuplicateRule_RingBufferBounded`: feed 2,000 events with `bufferSize = 8`; verify internal buffer length never exceeds 8.
 - `TestNullRule_StatisticalRateAndIsolation`: feed 100,000 events with `NewNullRule(0.05, []string{"temperature_c", "humidity_pct"})`; assert observed null rate is in `[0.045, 0.055]` and only targeted fields are set to `nil`.
 - `TestPipeline_EmptyAndChained`: empty pipeline returns `[ev]` and zero `StatsDelta`; chained `Duplicate` + `Null` accumulates both deltas.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/chaos -v`
 Expected: FAIL with missing package `internal/chaos`.
 
-- [ ] **Step 3: Implement `pipeline.go`, `duplicate.go`, and `corrupt.go`**
+- [x] **Step 3: Implement `pipeline.go`, `duplicate.go`, and `corrupt.go`**
 
 - `pipeline.go`: `Pipeline` runs each `Rule` in sequence over the current slice of events, accumulating `StatsDelta`. `NewFromConfig` registers `NewDuplicateRule(cfg.DuplicateRate, DefaultDupBufferSize)` when `DuplicateRate > 0` and `NewNullRule(cfg.NullRate, criticalFields)` when `NullRate > 0`.
 - `duplicate.go`: fixed-size ring buffer (`[]preset.Event` with `pos` and `full` or `len(buf) == cap`); on `Apply`, if `len(r.buf) > 0 && rng.Float64() < r.rate`, emit `[ev, r.buf[rng.IntN(len(r.buf))].Clone()]` with `StatsDelta{Duplicates: 1}`; then store `ev.Clone()` in ring buffer overwriting oldest when full.
 - `corrupt.go`: `NullRule` checks `rng.Float64() < r.rate`, picks one field from `targetFields` (or sorted keys of `ev.Fields` if empty), clones `ev`, sets that field to `nil`, and returns `StatsDelta{Nulls: 1}`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/chaos -v && go vet ./internal/chaos`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/chaos/pipeline.go internal/chaos/duplicate.go internal/chaos/corrupt.go internal/chaos/chaos_test.go
@@ -482,12 +482,12 @@ git commit -m "feat: implement chaos pipeline with duplicate ring buffer and nul
   - `func NewCSVSink(path string, columns []string, compression string) (*CSVSink, error)`
   - Both implement `sink.Sink` (`Write`, `Flush`, `Close`) and `sink.ByteCounter` (`BytesWritten() int64`).
 
-- [ ] **Step 1: Install `github.com/klauspost/compress`**
+- [x] **Step 1: Install `github.com/klauspost/compress`**
 
 Run: `go get github.com/klauspost/compress@latest`
 Expected: exits 0 and adds `github.com/klauspost/compress` to `go.mod`.
 
-- [ ] **Step 2: Write failing tests in `internal/sink/file/file_test.go`**
+- [x] **Step 2: Write failing tests in `internal/sink/file/file_test.go`**
 
 - `TestNDJSONSink_DeterministicAndRoundtrip`: writes 2 events, flushes, closes, verifies `BytesWritten() > 0`, reads lines back via `encoding/json/v2` and asserts identical key order across runs.
 - `TestNDJSONSink_CompressionGzipAndZstd`: writes 50 events with `"gzip"` and `"zstd"`, decompresses with stdlib `compress/gzip` and `klauspost/compress/zstd`, asserts 50 lines.
@@ -496,23 +496,23 @@ Expected: exits 0 and adds `github.com/klauspost/compress` to `go.mod`.
 - `TestFileSinks_CreateMissingParentDirs`: writes to `filepath.Join(t.TempDir(), "nested", "dir", "iot.ndjson")` and `iot.csv`; asserts both succeed without prior `MkdirAll` (Review Focus #2).
 - `TestFileSinks_FlushAndCloseErrorPropagation`: writing after `Close()` returns a non-nil error.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/sink/file -v`
 Expected: FAIL with missing package `internal/sink/file`.
 
-- [ ] **Step 4: Implement `compress.go`, `ndjson.go`, and `csv.go`**
+- [x] **Step 4: Implement `compress.go`, `ndjson.go`, and `csv.go`**
 
 - `compress.go`: `countingWriter` wrapping `*os.File` with `atomic.Int64`; `openCompressedWriter(path, compression string)` calls `os.MkdirAll(filepath.Dir(path), 0o755)`, creates file, wraps in `none` (passthrough) / `gzip.NewWriter` / `zstd.NewWriter`, then `bufio.NewWriterSize(..., 64*1024)`. Closing flushes `bufio.Writer`, closes compressor, then closes file, returning the first error (`errors.Join` or first non-nil).
 - `ndjson.go`: if `len(ev.RawPayload) > 0`, write raw payload + `\n`; else `json.MarshalWrite(s.bw, ev.FlatMap(), json.Deterministic(true))` + `\n`.
 - `csv.go`: writes `columns` header on creation; for each event, if `len(ev.RawPayload) > 0`, flushes `csv.Writer` and writes raw payload + `\n`; else formats each column (`nil` -> `""`, `time.Time` -> `Format(time.RFC3339Nano)`, `fmt.Sprint` otherwise).
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `go test -race ./internal/sink/file -v && go vet ./internal/sink/file`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/sink/file/compress.go internal/sink/file/ndjson.go internal/sink/file/csv.go internal/sink/file/file_test.go
@@ -537,7 +537,7 @@ git commit -m "feat: add buffered NDJSON and CSV file sinks with gzip and zstd c
   - `func NewBatchRunner(cfg config.Config, genFactory GeneratorFactory, chaosFactory ChaosFactory, out sink.Sink, metrics *Metrics) *BatchRunner`
   - `func (r *BatchRunner) Run(ctx context.Context) error`
 
-- [ ] **Step 1: Write failing tests in `internal/engine/engine_test.go`**
+- [x] **Step 1: Write failing tests in `internal/engine/engine_test.go`**
 
 - `TestBatchRunner_DeterminismWorkers1Vs4`: run 25,000 IoT events with `Seed: 42`, `DuplicateRate: 0.03`, `NullRate: 0.01`, once with `Workers: 1` and once with `Workers: 4`; collect into in-memory sink, compute SHA-256 of raw order AND SHA-256 after sorting by `(BlockID, Seq)` using `json.Deterministic(true)`; assert both hashes match identically.
 - `TestBatchRunner_EdgeRowCounts`: test `Rows: 1` and `Rows: 10_001` with `Workers: 1` vs `Workers: 8` (more workers than blocks); assert exact generated counts and identical SHA-256 (Review Focus #3).
@@ -546,12 +546,12 @@ git commit -m "feat: add buffered NDJSON and CSV file sinks with gzip and zstd c
 - `TestBatchRunner_Throughput100kUnder2s`: run 100,000 IoT events into `file.NewNDJSONSink` in `t.TempDir()`, assert elapsed `< 2s`.
 - `BenchmarkBatchRunnerIoT100k`: benchmark 100,000 IoT events into a discard sink with `b.ReportAllocs()`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/engine -v`
 Expected: FAIL with undefined `NewBatchRunner`, `DefaultBlockSize`.
 
-- [ ] **Step 3: Implement `internal/engine/runner.go`**
+- [x] **Step 3: Implement `internal/engine/runner.go`**
 
 - Compute `blockSize = DefaultBlockSize`, `numBlocks = (cfg.Rows + blockSize - 1) / blockSize`, and `workers = min(max(cfg.Workers, 1), int(numBlocks))`.
 - Dispatch `blockID`s `0..numBlocks-1` over a job channel to `workers` goroutines.
@@ -559,12 +559,12 @@ Expected: FAIL with undefined `NewBatchRunner`, `DefaultBlockSize`.
 - A writer loop buffers out-of-order `blockResult`s in a `map[uint64]blockResult` and drains strictly in order `nextBlock = 0, 1, ...`, calling `out.Write(ev)` and updating `metrics` (`AddEvents`, `AddDuplicates`, `AddLate`, `AddNulls`, `AddMalformed`, and `SetBytes(bc.BytesWritten())` if `out` implements `sink.ByteCounter`).
 - Always call `out.Flush()` and `out.Close()` before returning; preserve the first non-nil error.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/engine -v && go vet ./internal/engine`
 Expected: PASS (all determinism, edge count, cancellation, decoupling, and `< 2s` throughput tests green).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/engine/runner.go internal/engine/engine_test.go
@@ -589,33 +589,33 @@ git commit -m "feat: implement deterministic block-partitioned batch engine"
   - `func cli.Execute() error`
   - `func cli.RunJob(ctx context.Context, cfg config.Config, metrics *engine.Metrics) error`
 
-- [ ] **Step 1: Install `github.com/spf13/cobra`**
+- [x] **Step 1: Install `github.com/spf13/cobra`**
 
 Run: `go get github.com/spf13/cobra@latest`
 Expected: exits 0 and adds `github.com/spf13/cobra` to `go.mod`.
 
-- [ ] **Step 2: Write failing tests in `internal/cli/root_test.go`**
+- [x] **Step 2: Write failing tests in `internal/cli/root_test.go`**
 
 - `TestRunCmd_FlagParsingAndSeedZero`: executes `NewRootCmd()` with `run --mode batch --preset iot --rows 10 --format ndjson --output <tmp> --seed 0`; asserts exit nil and file contains 10 deterministic lines matching a second run with `--seed 0`.
 - `TestRunCmd_Phase1EndToEnd100kUnder2s`: executes `run --mode batch --preset iot --rows 100000 --format ndjson --output <tmp>/iot.ndjson --seed 42`; asserts exit nil, elapsed `< 2s`, 100,000 valid JSON lines, and identical SHA-256 on repeat run.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/cli -v`
 Expected: FAIL with missing package `internal/cli`.
 
-- [ ] **Step 4: Implement `internal/cli/root.go`, `internal/cli/run.go`, and `cmd/datagen/main.go`**
+- [x] **Step 4: Implement `internal/cli/root.go`, `internal/cli/run.go`, and `cmd/datagen/main.go`**
 
 - `root.go`: defines `NewRootCmd()` (`Use: "datagen"`) with `run` subcommand exposing Phase 1 flags: `--mode`, `--preset`, `--rows`, `--format`, `--compression`, `--output`, `--seed`, `--workers`, `--start-time`, `--iot-devices`, `--chaos-dup-rate`, `--chaos-null-rate`. Uses `cmd.Flags().Changed("seed")` to set `cfg.SeedSet = true` and `cmd.Flags().Changed("start-time")` to set `cfg.StartTimeSet = true`. Bare `datagen` prints help text until Task 11 wires the TUI.
 - `run.go`: `RunJob(ctx, cfg, metrics)` calls `cfg.ResolveDefaults()` and `cfg.Validate()`, builds `genFactory` (`iot`), `chaosFactory` (`chaos.NewFromConfig`), opens file sink (`ndjson` or `csv`), and executes `engine.NewBatchRunner(...).Run(ctx)`.
 - `cmd/datagen/main.go`: calls `cli.Execute()`, printing errors to `os.Stderr` and exiting `1`.
 
-- [ ] **Step 5: Run Phase 1 Verification Gate**
+- [x] **Step 5: Run Phase 1 Verification Gate**
 
 Run: `go vet ./... && go test -race ./... && make build && ./bin/datagen run --mode batch --preset iot --rows 100000 --format ndjson --output ./tmp/iot.ndjson --seed 42 && wc -l ./tmp/iot.ndjson && rm -rf ./tmp`
 Expected: vet clean, all tests pass, binary builds with `CGO_ENABLED=0`, 100,000 lines written in `< 2s`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/cli/root.go internal/cli/run.go internal/cli/root_test.go cmd/datagen/main.go
@@ -646,7 +646,7 @@ git commit -m "feat: add Cobra CLI for Phase 1 batch MVP"
   - `func chaos.NewMalformedRule(rate float64) *MalformedRule`
   - `chaos.NewFromConfig` updated to chain `Late` -> `Duplicate` -> `Null` -> `Malformed`.
 
-- [ ] **Step 1: Write failing tests for `ecommerce`, `LateRule`, and `MalformedRule`**
+- [x] **Step 1: Write failing tests for `ecommerce`, `LateRule`, and `MalformedRule`**
 
 In `internal/preset/ecommerce/ecommerce_test.go`:
 - `TestEcommerceGenerator_FunnelAndReferentialConsistency`: generate 5,000 events; verify every session progresses strictly within `page_view` -> `add_to_cart` -> `checkout_started` -> `purchase_completed`, keeps constant `user_id`/`session_id`/`product_id`, sets `order_id` starting at `checkout_started` and preserves it on `purchase_completed`, and satisfies `total_amount == math.Round(float64(quantity)*unit_price*100)/100`.
@@ -657,12 +657,12 @@ In `internal/chaos/chaos_test.go`:
 - `TestLateRule_DelaysEventTimePreservesIngestedAt`: 10,000 events with `rate = 0.2`, `maxDelay = 45 * time.Minute`; assert every late event has `IngestedAt.Sub(EventTime)` in `[1ms, 45m]`, `IngestedAt` unchanged, and observed rate in `[0.18, 0.22]`.
 - `TestMalformedRule_TruncatedAndIncompatibleTypes`: 1,000 events with `rate = 0.5`; verify `ev.Malformed == true` on affected events, and both truncated JSON `RawPayload` (`!json.Valid`) and incompatible `"CORRUPT_TYPE"` field values appear.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/preset/ecommerce ./internal/chaos -v`
 Expected: FAIL with missing package `ecommerce` and undefined `NewLateRule`/`NewMalformedRule`.
 
-- [ ] **Step 3: Implement `ecommerce.go`, `late.go`, `MalformedRule`, and CLI wiring**
+- [x] **Step 3: Implement `ecommerce.go`, `late.go`, `MalformedRule`, and CLI wiring**
 
 - `internal/preset/ecommerce/ecommerce.go`: build deterministic `users` (`user-00001`..) and `products` (`prod-0001`.. with deterministic `category` and `unit_price`) from `rand.New(rand.NewPCG(seed, 0xEC0))`. Maintain active session state machine progressing `page_view` -> `add_to_cart` (p=0.55) -> `checkout_started` (p=0.45) -> `purchase_completed` (p=0.70); select product for each new session using `rand.NewZipf(rng, 1.2, 1.0, uint64(len(g.products)-1))`.
 - `internal/chaos/late.go`: if `rng.Float64() < r.rate && r.maxDelay > 0`, pick delay in `[1ms, maxDelay]`, subtract from `ev.EventTime`, leave `ev.IngestedAt` unchanged, return `StatsDelta{Late: 1}`.
@@ -670,12 +670,12 @@ Expected: FAIL with missing package `ecommerce` and undefined `NewLateRule`/`New
 - `internal/chaos/pipeline.go`: wire `Late` -> `Duplicate` -> `Null` -> `Malformed` in `NewFromConfig`.
 - `internal/cli/root.go` & `internal/cli/run.go`: wire `ecommerce` preset factory and flags `--ecommerce-users`, `--ecommerce-products`, `--chaos-late-rate`, `--chaos-late-max-delay`, `--chaos-malformed-rate`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/preset/ecommerce ./internal/chaos ./internal/cli -v && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/preset/ecommerce/ecommerce.go internal/preset/ecommerce/ecommerce_test.go internal/chaos/late.go internal/chaos/corrupt.go internal/chaos/pipeline.go internal/chaos/chaos_test.go internal/cli/root.go internal/cli/run.go
@@ -702,34 +702,34 @@ git commit -m "feat: add ecommerce preset with Zipf catalog and late/malformed c
   - `func preset.EventToEcommerceRecord(ev Event) EcommerceRecord`
   - `func file.NewParquetSink(path, presetName, compression string) (*ParquetSink, error)` (implements `sink.Sink` and `sink.ByteCounter`).
 
-- [ ] **Step 1: Install `github.com/parquet-go/parquet-go`**
+- [x] **Step 1: Install `github.com/parquet-go/parquet-go`**
 
 Run: `go get github.com/parquet-go/parquet-go@latest`
 Expected: exits 0 and adds `github.com/parquet-go/parquet-go` to `go.mod`.
 
-- [ ] **Step 2: Write failing tests in `internal/sink/file/parquet_test.go`**
+- [x] **Step 2: Write failing tests in `internal/sink/file/parquet_test.go`**
 
 - `TestParquetSink_IoTRoundtripSnappyAndZstd`: write 100 IoT events (including one with `temperature_c: nil`) using `"snappy"` and `"zstd"`; read back via `parquet.ReadFile[preset.IoTRecord](path)`; assert 100 rows, matching values, and `row.TemperatureC == nil` for the null row.
 - `TestParquetSink_EcommerceRoundtripWithNulls`: write 100 E-commerce events (including `order_id: nil` and `total_amount: nil`); read back via `parquet.ReadFile[preset.EcommerceRecord](path)`; assert exact row count and nil pointers preserved.
 - `TestParquetSink_MalformedTypeSafeNoPanic`: convert an event where `temperature_c` is `"CORRUPT_TYPE"` via `EventToIoTRecord`; assert no panic and `TemperatureC == nil`.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/sink/file -run Parquet -v`
 Expected: FAIL with undefined `IoTRecord`, `EcommerceRecord`, `NewParquetSink`.
 
-- [ ] **Step 4: Implement Parquet records, converters, `parquet.go`, and CLI wiring**
+- [x] **Step 4: Implement Parquet records, converters, `parquet.go`, and CLI wiring**
 
 - Add `IoTRecord`, `EcommerceRecord`, `EventToIoTRecord`, `EventToEcommerceRecord` to `internal/preset/preset.go` using safe comma-ok type assertions (`string`, `float64`, `int`, `int32`, `int64`) so mismatched types return `nil`/zero without panicking.
 - Implement `internal/sink/file/parquet.go`: auto-create parent dir via `os.MkdirAll`, wrap file in `countingWriter`, select codec (`&parquet.Snappy`, `&parquet.Zstd`, or `&parquet.Uncompressed`), instantiate `parquet.NewGenericWriter[preset.IoTRecord]` or `[preset.EcommerceRecord]`, batch rows (e.g., 1,024 per `Write` call), flush/close cleanly on `Flush()`/`Close()`.
 - Wire `format == "parquet"` in `internal/cli/run.go`.
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `CGO_ENABLED=0 go test -race ./internal/sink/file ./internal/preset -v && go vet ./...`
 Expected: PASS with `CGO_ENABLED=0`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/preset/preset.go internal/sink/file/parquet.go internal/sink/file/parquet_test.go internal/cli/run.go
@@ -751,12 +751,12 @@ git commit -m "feat: add pure-Go typed Parquet sink for IoT and E-commerce prese
 - Consumes: `config.Config`, `config.DefaultConfig`, `gopkg.in/yaml.v3`.
 - Produces: `func config.LoadYAML(path string) (config.Config, error)`.
 
-- [ ] **Step 1: Install `gopkg.in/yaml.v3`**
+- [x] **Step 1: Install `gopkg.in/yaml.v3`**
 
 Run: `go get gopkg.in/yaml.v3@latest`
 Expected: exits 0 and adds `gopkg.in/yaml.v3` to `go.mod`.
 
-- [ ] **Step 2: Write failing tests in `internal/config/yaml_test.go` and `internal/cli/root_test.go`**
+- [x] **Step 2: Write failing tests in `internal/config/yaml_test.go` and `internal/cli/root_test.go`**
 
 In `internal/config/yaml_test.go`:
 - `TestLoadYAML_ReadmeExample`: parse the exact YAML snippet from `README.md` (`mode: batch`, `preset: ecommerce`, `rows: 500000`, `seed: 42`, `workers: 8`, `output: {format: parquet, compression: snappy, target: ./data/ecommerce_raw.parquet}`, `chaos: {duplicate_rate: 0.02, late_rate: 0.05, late_max_delay: 30m, null_rate: 0.01}`); assert every field matches.
@@ -767,22 +767,22 @@ In `internal/cli/root_test.go`:
 - `TestRunCmd_YAMLWithCLIZeroOverride`: YAML sets `chaos.duplicate_rate: 0.25` and `seed: 99`; invoke `datagen run --config <yaml> --chaos-dup-rate 0 --seed 0 --output <tmp>`; assert output has 0 duplicates and matches a direct `--seed 0` run (Review Focus #1).
 - `TestRunCmd_ConfigEndToEnd`: YAML configures `ecommerce` + `parquet` + `snappy`; run `datagen run --config <yaml>`; verify output `.parquet` reads cleanly via `parquet.ReadFile[preset.EcommerceRecord]`.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/config ./internal/cli -v`
 Expected: FAIL with undefined `LoadYAML` and unknown flag `--config`.
 
-- [ ] **Step 4: Implement `internal/config/yaml.go` and `--config` merging in `internal/cli/root.go`**
+- [x] **Step 4: Implement `internal/config/yaml.go` and `--config` merging in `internal/cli/root.go`**
 
 - `yaml.go`: define pointer-field DTO structs (`yamlConfig`, `yamlOutput`, `yamlChaos`), decode via `yaml.NewDecoder` with `dec.KnownFields(true)`, overlay non-nil fields onto `DefaultConfig()`, parse durations (`time.ParseDuration`) and RFC3339 `start_time`, set `SeedSet = true` when `dto.Seed != nil`, set `StartTimeSet = true` when `dto.StartTime != nil`.
 - `root.go`: add `--config` flag to `datagen run`. When non-empty, load `cfg, err = config.LoadYAML(cfgPath)`; then apply only CLI flags for which `cmd.Flags().Changed(name)` is true so explicit zero values (`0`, `0.0`, `""`) override YAML values.
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `go test -race ./internal/config ./internal/cli -v && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/config/yaml.go internal/config/yaml_test.go internal/cli/root.go internal/cli/root_test.go
@@ -813,12 +813,12 @@ git commit -m "feat: add YAML config loader with strict schema and CLI flag over
   - `func tui.NewDashboardModel(cfg config.Config, metrics *engine.Metrics, cancel context.CancelFunc) DashboardModel`
   - `func tui.RunInteractive(ctx context.Context, runFn RunFunc, out io.Writer) error`
 
-- [ ] **Step 1: Install Charm v2 dependencies**
+- [x] **Step 1: Install Charm v2 dependencies**
 
 Run: `go get charm.land/huh/v2@latest charm.land/bubbletea/v2@latest charm.land/lipgloss/v2@latest`
 Expected: exits 0 and adds the three `charm.land/*/v2` modules to `go.mod`.
 
-- [ ] **Step 2: Write failing tests in `internal/tui/tui_test.go` and `internal/cli/root_test.go`**
+- [x] **Step 2: Write failing tests in `internal/tui/tui_test.go` and `internal/cli/root_test.go`**
 
 In `internal/tui/tui_test.go`:
 - `TestExportCLI_RoundtripAndShellQuoting`: builds a config with `Target: "./my data/iot readings.parquet"`, `Seed: 42`, `DuplicateRate: 0.02`, `NullRate: 0.01`, `LateRate: 0.05`, `LateMaxDelay: 45 * time.Minute`; asserts `ExportCLI(cfg)` single-quotes the path with spaces and always includes `--seed 42` (Review Focus #5).
@@ -828,24 +828,24 @@ In `internal/tui/tui_test.go`:
 In `internal/cli/root_test.go`:
 - `TestRootCmd_NonTTYReturnsClearError`: runs bare `NewRootCmd()` with non-TTY stdin and asserts returned error mentions `datagen run` (Review Focus #5).
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/tui ./internal/cli -v`
 Expected: FAIL with missing package `internal/tui`.
 
-- [ ] **Step 4: Implement `cli_export.go`, `wizard.go`, `dashboard.go`, and wire bare `datagen` in `internal/cli/root.go`**
+- [x] **Step 4: Implement `cli_export.go`, `wizard.go`, `dashboard.go`, and wire bare `datagen` in `internal/cli/root.go`**
 
 - `cli_export.go`: builds `datagen run` command flags deterministically from `cfg`, always emitting `--seed`, using single-quote shell escaping when a value contains whitespace or shell metacharacters.
 - `wizard.go`: `huh.NewForm` grouped for mode/preset, volume/rate/duration/seed, chaos rates/delays, and output format/compression/target.
 - `dashboard.go`: Bubble Tea v2 model (`View() tea.View` via `tea.NewView(...)`, `tea.KeyPressMsg`), polling `metrics.Snapshot(time.Now())` on a 100ms tick, displaying progress bar/count, `events/s`, `MB/s`, and chaos counters (`duplicates`, `late`, `nulls`, `malformed`). `q` / `ctrl+c` cancels context; reserves `SetStreamControl(StreamControl)` and `p`/`s` keybinding hooks for Task 12.
 - `internal/cli/root.go`: when bare `datagen` runs, check `os.Stdin.Stat()` mode for `os.ModeCharDevice`; if non-TTY return error `"interactive TUI requires a TTY; use 'datagen run' for headless mode"`; otherwise invoke `tui.RunInteractive` and print `ExportCLI(cfg)` on completion.
 
-- [ ] **Step 5: Run Phase 2 Verification Gate**
+- [x] **Step 5: Run Phase 2 Verification Gate**
 
 Run: `go vet ./... && go test -race ./... && CGO_ENABLED=0 go build ./cmd/datagen`
 Expected: vet clean, all tests pass, static binary builds with zero errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/tui/cli_export.go internal/tui/wizard.go internal/tui/dashboard.go internal/tui/tui_test.go internal/cli/root.go internal/cli/root_test.go
@@ -872,7 +872,7 @@ git commit -m "feat: add Charm v2 interactive wizard, live dashboard, and CLI ex
   - `func engine.NewStreamRunner(cfg config.Config, genFactory GeneratorFactory, chaosFactory ChaosFactory, out sink.Sink, metrics *Metrics) *StreamRunner`
   - `func (s *StreamRunner) Run(ctx context.Context) error`
 
-- [ ] **Step 1: Write failing tests in `internal/engine/stream_test.go` and `internal/tui/tui_test.go`**
+- [x] **Step 1: Write failing tests in `internal/engine/stream_test.go` and `internal/tui/tui_test.go`**
 
 In `internal/engine/stream_test.go`:
 - `TestStreamRunner_RateAccuracyWithin5Percent`: `Rate: 500`, `Duration: 1 * time.Second`; assert emitted event count (excluding duplicates) is in `[475, 525]`.
@@ -883,23 +883,23 @@ In `internal/engine/stream_test.go`:
 In `internal/tui/tui_test.go`:
 - `TestDashboardModel_StreamKeybindingsPAndS`: attach fake `StreamControl`; send `tea.KeyPressMsg` for `"p"` and `"s"`, assert `TogglePause()` and `TriggerSpike(...)` were invoked.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/engine ./internal/tui -v`
 Expected: FAIL with undefined `NewStreamRunner`, `StreamController`.
 
-- [ ] **Step 3: Implement `internal/engine/stream.go`, update `dashboard.go` and CLI**
+- [x] **Step 3: Implement `internal/engine/stream.go`, update `dashboard.go` and CLI**
 
 - `stream.go`: pure-Go token bucket pacing at `cfg.Rate` events/s, multiplying effective rate by `cfg.Chaos.SpikeMult` (default `3.0` for manual spikes if `<= 1`) during scheduled `[k*SpikeEvery, k*SpikeEvery+SpikeDur)` windows or until `manualSpikeUntil`. Use `atomic.Bool` for paused state and `atomic.Int64` (UnixNano) for `manualSpikeUntil`. Each worker gets `NewWorkerRNG(cfg.Seed, workerID)`, serializes writes through a mutex or single writer channel, and exits cleanly when `ctx.Done()` or `Duration` expires, always calling `out.Flush()` and `out.Close()`.
 - `dashboard.go`: wire `p` (toggle pause) and `s` (trigger spike, default 10s or `cfg.Chaos.SpikeDur`) when `StreamControl != nil`, displaying `[PAUSED]` / `[SPIKE]` status badges.
 - `cli/root.go` & `cli/run.go`: expose `--rate`, `--duration`, `--chaos-spike-every`, `--chaos-spike-mult`, `--chaos-spike-dur`, wrap root run context with `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)`, and dispatch `StreamRunner` when `cfg.Mode == "stream"`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/engine ./internal/tui ./internal/cli -v && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/engine/stream.go internal/engine/stream_test.go internal/tui/dashboard.go internal/tui/tui_test.go internal/cli/root.go internal/cli/run.go
@@ -926,29 +926,29 @@ git commit -m "feat: add streaming engine with token bucket, spike chaos, and TU
   - `func http.New(opts Options) (*HTTPSink, error)`
   - Both implement `sink.Sink` and `sink.ByteCounter`.
 
-- [ ] **Step 1: Write failing tests in `stdout_test.go` and `http_test.go`**
+- [x] **Step 1: Write failing tests in `stdout_test.go` and `http_test.go`**
 
 - `TestStdoutSink_DeterministicNDJSONAndMalformed`: writes normal and raw malformed events to `bytes.Buffer`; verifies valid deterministic NDJSON line, raw malformed line, and `BytesWritten()`.
 - `TestHTTPSink_MicroBatchingHeadersAndPartialFlush`: against `httptest.NewServer`, writes 5 events with `BatchSize: 2` and custom header `X-Api-Key: secret`; verifies 2 automatic POSTs of 2 lines each, then `Flush()` sends the remaining 1 line with matching header.
 - `TestHTTPSink_Non2xxAndTimeoutErrors`: verifies HTTP 500 returns a non-nil error and slow server triggers timeout error.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/sink/stdout ./internal/sink/http -v`
 Expected: FAIL with missing packages `stdout` and `http`.
 
-- [ ] **Step 3: Implement `stdout.go`, `http.go`, and wire flags in `cli`**
+- [x] **Step 3: Implement `stdout.go`, `http.go`, and wire flags in `cli`**
 
 - `stdout.go`: mutex-guarded `io.Writer` using `json.MarshalWrite(..., json.Deterministic(true))` + `\n` (or raw payload + `\n`), tracking bytes with `atomic.Int64`.
 - `http.go`: buffers NDJSON lines up to `BatchSize`, POSTs `Content-Type: application/x-ndjson` with configured headers and `http.Client{Timeout: opts.Timeout}` (unless `opts.Client` supplied), returns error on non-2xx status; `Flush()` sends remaining buffered lines; `Close()` calls `Flush()`.
 - `cli/root.go` & `cli/run.go`: wire `--sink`, `--http-url` (sets `Output.Target`), `--http-batch-size`, `--http-timeout`, `--http-header` (`key=value`, repeatable).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/sink/stdout ./internal/sink/http ./internal/cli -v && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/sink/stdout/stdout.go internal/sink/stdout/stdout_test.go internal/sink/http/http.go internal/sink/http/http_test.go internal/cli/root.go internal/cli/run.go
@@ -980,12 +980,12 @@ git commit -m "feat: add stdout and micro-batched HTTP network sinks"
   - `func kafka.MarshalRecord(ev preset.Event, keyField string) (key, value []byte, err error)`
   - `func kafka.New(opts Options) (*KafkaSink, error)`
 
-- [ ] **Step 1: Install AWS SDK v2 S3 and `franz-go`**
+- [x] **Step 1: Install AWS SDK v2 S3 and `franz-go`**
 
 Run: `go get github.com/aws/aws-sdk-go-v2/config@latest github.com/aws/aws-sdk-go-v2/service/s3@latest github.com/twmb/franz-go/pkg/kgo@latest`
 Expected: exits 0 and updates `go.mod` / `go.sum`.
 
-- [ ] **Step 2: Write failing unit tests (`s3_test.go`, `kafka_test.go`) and integration tests (`s3_integration_test.go`, `kafka_integration_test.go`)**
+- [x] **Step 2: Write failing unit tests (`s3_test.go`, `kafka_test.go`) and integration tests (`s3_integration_test.go`, `kafka_integration_test.go`)**
 
 - `TestParseS3URI`: valid `s3://raw-zone/iot/readings.parquet`, rejects missing bucket, empty key, or non-`s3://` scheme.
 - `TestS3Sink_PathStyleParquetUploadToMockServer`: uses real `aws-sdk-go-v2` S3 client pointed at `httptest.Server`, writes 20 IoT events in `parquet`/`snappy`, closes sink, verifies HTTP `PUT` path equals `/raw-zone/iot/readings.parquet` (path-style) and uploaded body reads back 20 rows via `parquet.NewGenericReader[preset.IoTRecord]`.
@@ -993,23 +993,23 @@ Expected: exits 0 and updates `go.mod` / `go.sum`.
 - `TestS3Sink_IntegrationMinIOParquet` (`//go:build integration`): uploads Parquet to `http://localhost:9000` (MinIO) and downloads/reads it back.
 - `TestKafkaSink_IntegrationRedpanda` (`//go:build integration`): produces 10 events to `localhost:9092` (Redpanda) and consumes them back verifying partition key and count.
 
-- [ ] **Step 3: Run unit tests to verify they fail**
+- [x] **Step 3: Run unit tests to verify they fail**
 
 Run: `go test ./internal/sink/s3 ./internal/sink/kafka -v`
 Expected: FAIL with missing packages `s3` and `kafka`.
 
-- [ ] **Step 4: Implement `s3.go`, `kafka.go`, and wire CLI flags**
+- [x] **Step 4: Implement `s3.go`, `kafka.go`, and wire CLI flags**
 
 - `s3.go`: stages events into a temp file using `sink/file` (`NewNDJSONSink`, `NewCSVSink`, or `NewParquetSink`), then on `Flush()`/`Close()` closes staging sink, opens temp file, uploads via `s3Client.PutObject` using `o.BaseEndpoint` and `o.UsePathStyle = true` when `opts.Endpoint != ""`, and removes temp file via `defer os.Remove(...)`.
 - `kafka.go`: creates `kgo.Client` with `kgo.SeedBrokers(opts.Brokers...)`, `kgo.DefaultProduceTopic(opts.Topic)`; `Write` calls `MarshalRecord` and `client.Produce`; `Flush` calls `client.Flush(context.Background())`; `Close` flushes and calls `client.Close()`.
 - `cli/root.go` & `cli/run.go`: wire `--s3-endpoint`, `--s3-region`, `--kafka-brokers`, `--kafka-topic`, `--kafka-key` and corresponding sink constructors.
 
-- [ ] **Step 5: Run unit tests and verify pure-Go build**
+- [x] **Step 5: Run unit tests and verify pure-Go build**
 
 Run: `CGO_ENABLED=0 go test -race ./internal/sink/s3 ./internal/sink/kafka ./internal/cli -v && go vet ./...`
 Expected: PASS with `CGO_ENABLED=0`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/sink/s3/ internal/sink/kafka/ internal/cli/root.go internal/cli/run.go
@@ -1029,7 +1029,7 @@ git commit -m "feat: add S3/MinIO and franz-go Kafka sinks with unit and integra
 - Consumes: `./cmd/datagen`, `go.mod`, `go.sum`, integration tests from Task 14.
 - Produces: static container image definition (`Dockerfile`), local MinIO + Redpanda test stack (`docker-compose.test.yml`), and `make test-integration` target.
 
-- [ ] **Step 1: Create `Dockerfile`, `docker-compose.test.yml`, and update `Makefile`**
+- [x] **Step 1: Create `Dockerfile`, `docker-compose.test.yml`, and update `Makefile`**
 
 - `Dockerfile`: multi-stage build from `golang:1.27-alpine` (`CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/datagen ./cmd/datagen`) into `gcr.io/distroless/static-debian12` with `COPY --from=builder /out/datagen /datagen` and `ENTRYPOINT ["/datagen"]`.
 - `docker-compose.test.yml`:
@@ -1037,7 +1037,7 @@ git commit -m "feat: add S3/MinIO and franz-go Kafka sinks with unit and integra
   - `redpanda`: `redpandadata/redpanda:latest`, single-node dev-container mode exposing `9092:9092`, healthcheck via `rpk cluster health`.
 - `Makefile`: add `test-integration` target running `go test -tags=integration -race ./internal/sink/s3 ./internal/sink/kafka`.
 
-- [ ] **Step 2: Run Phase 3 Verification Gate**
+- [x] **Step 2: Run Phase 3 Verification Gate**
 
 Run:
 ```bash
@@ -1052,7 +1052,7 @@ docker compose -f docker-compose.test.yml config >/dev/null
 ```
 Expected: static binary compiles with `CGO_ENABLED=0`, `go vet` and `go test -race ./...` pass, streamed line count is in `[380, 420]`, and `docker-compose.test.yml` validates cleanly.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add Dockerfile docker-compose.test.yml Makefile
