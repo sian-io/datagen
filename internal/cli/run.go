@@ -43,8 +43,19 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 		columns = iot.Columns()
 		criticalFields = iot.CriticalFields()
 		fleet := iot.NewFleet(cfg.IoTDevices, cfg.Seed)
-		genFactory = func(uint64) preset.Generator {
-			return fleet.NewGenerator()
+		if cfg.Mode == "stream" {
+			streamWorkers := engine.EffectiveStreamWorkers(cfg.Workers)
+			if streamWorkers > fleet.Len() {
+				streamWorkers = fleet.Len()
+			}
+			cfg.Workers = streamWorkers
+			genFactory = func(id uint64) preset.Generator {
+				return fleet.NewShard(int(id), streamWorkers)
+			}
+		} else {
+			genFactory = func(uint64) preset.Generator {
+				return fleet.NewGenerator()
+			}
 		}
 	case "ecommerce":
 		columns = ecommerce.Columns()

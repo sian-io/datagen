@@ -99,6 +99,17 @@ func (s *StreamRunner) effectiveRate(elapsed time.Duration) (float64, bool) {
 	return s.cfg.Rate, false
 }
 
+func EffectiveStreamWorkers(workers int) int {
+	if workers < 1 {
+		return 1
+	}
+	if workers > 4 {
+		// Keep streaming contention low while preserving multi-worker PCG isolation.
+		return 4
+	}
+	return workers
+}
+
 func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 	var errMu sync.Mutex
 	recordErr := func(err error) {
@@ -135,14 +146,7 @@ func (s *StreamRunner) Run(ctx context.Context) (firstErr error) {
 		return nil
 	}
 
-	workers := s.cfg.Workers
-	if workers < 1 {
-		workers = 1
-	}
-	if workers > 4 {
-		// Keep streaming contention low while preserving multi-worker PCG isolation.
-		workers = 4
-	}
+	workers := EffectiveStreamWorkers(s.cfg.Workers)
 
 	tokensCh := make(chan struct{}, max(workers*4, 16))
 	start := time.Now()

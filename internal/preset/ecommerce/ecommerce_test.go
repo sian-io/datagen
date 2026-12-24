@@ -176,3 +176,27 @@ func TestCatalog_SharedSlicesAndLowAlloc(t *testing.T) {
 		t.Fatalf("expected cat.NewGenerator() allocs <= 2, got %.1f", allocs)
 	}
 }
+
+func TestEcommerceGenerator_FullUUIDSessionAndOrderIDs(t *testing.T) {
+	ts := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	g := New(100, 50, 42)
+	rng := engine.NewBlockRNG(42, 0)
+
+	seenOrder := false
+	for i := range uint64(500) {
+		ev := g.Next(rng, ts.Add(time.Duration(i)*time.Second), 0, i)
+		sid := ev.Fields["session_id"].(string)
+		if len(sid) != len("sess-")+36 {
+			t.Fatalf("expected full UUID session_id (len %d), got %q (len %d)", len("sess-")+36, sid, len(sid))
+		}
+		if oid, ok := ev.Fields["order_id"].(string); ok {
+			seenOrder = true
+			if len(oid) != len("ord-")+36 {
+				t.Fatalf("expected full UUID order_id (len %d), got %q (len %d)", len("ord-")+36, oid, len(oid))
+			}
+		}
+	}
+	if !seenOrder {
+		t.Fatal("expected at least one order_id in 500 events")
+	}
+}

@@ -129,3 +129,26 @@ func TestFleet_NewGeneratorDeterminismAndIsolation(t *testing.T) {
 		t.Fatalf("expected fleet.NewGenerator() allocs <= 3, got %.1f", allocs)
 	}
 }
+
+func TestFleet_NewShardDisjointFullCoverage(t *testing.T) {
+	const totalDevices = 10
+	const totalShards = 4
+	fleet := NewFleet(totalDevices, 42)
+	ts := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+
+	owner := make(map[string]int, totalDevices)
+	for shard := range totalShards {
+		g := fleet.NewShard(shard, totalShards)
+		rng := engine.NewWorkerRNG(42, uint64(shard))
+		for seq := range uint64(totalDevices * 3) {
+			id := g.Next(rng, ts, uint64(shard), seq).Fields["device_id"].(string)
+			if prev, exists := owner[id]; exists && prev != shard {
+				t.Fatalf("device %s emitted by both shard %d and shard %d", id, prev, shard)
+			}
+			owner[id] = shard
+		}
+	}
+	if len(owner) != totalDevices {
+		t.Fatalf("expected %d devices across shards, got %d", totalDevices, len(owner))
+	}
+}

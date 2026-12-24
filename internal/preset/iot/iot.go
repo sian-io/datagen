@@ -91,6 +91,22 @@ func (f *Fleet) NewGenerator() *Generator {
 	return &Generator{devices: slices.Clone(f.devices)}
 }
 
+func (f *Fleet) NewShard(shardID, totalShards int) *Generator {
+	if totalShards <= 1 || len(f.devices) == 0 {
+		return f.NewGenerator()
+	}
+	shard := make([]deviceState, 0, (len(f.devices)+totalShards-1)/totalShards)
+	for i := range f.devices {
+		if i%totalShards == shardID {
+			shard = append(shard, f.devices[i])
+		}
+	}
+	if len(shard) == 0 {
+		shard = append(shard, f.devices[shardID%len(f.devices)])
+	}
+	return &Generator{devices: shard}
+}
+
 type Generator struct {
 	devices []deviceState
 }

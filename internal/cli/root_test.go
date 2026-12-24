@@ -15,6 +15,7 @@ import (
 
 	"github.com/parquet-go/parquet-go"
 
+	"github.com/sian-io/datagen/internal/config"
 	"github.com/sian-io/datagen/internal/preset"
 )
 
@@ -277,6 +278,67 @@ func TestParseHTTPHeader_FirstDelimiterWins(t *testing.T) {
 	}
 	if k != "X-Api-Key" || v != "abc:def" {
 		t.Fatalf("got key=%q val=%q", k, v)
+	}
+}
+
+func TestRunJob_StreamIoTSingleTimelinePerDevice(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		devices int
+		workers int
+	}{
+		{"5_devices_4_workers", 5, 4},
+		{"2_devices_4_workers", 2, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			outPath := filepath.Join(t.TempDir(), "stream.ndjson")
+			cfg := config.DefaultConfig()
+			cfg.Mode = "stream"
+			cfg.Preset = "iot"
+			cfg.IoTDevices = tc.devices
+			cfg.Workers = tc.workers
+			cfg.Rate = 200
+			cfg.Duration = 200 * time.Millisecond
+			cfg.Seed = 42
+			cfg.SeedSet = true
+			cfg.Output.Sink = "file"
+			cfg.Output.Format = "ndjson"
+			cfg.Output.Target = outPath
+
+			if err := RunJob(context.Background(), cfg, nil); err != nil {
+				t.Fatalf("RunJob: %v", err)
+			}
+
+			f, err := os.Open(outPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+
+			lastBattery := make(map[string]float64, tc.devices)
+			scanner := bufio.NewScanner(f)
+			for scanner.Scan() {
+				var obj map[string]any
+				if err := json.Unmarshal(scanner.Bytes(), &obj); err != nil {
+					t.Fatalf("invalid json: %v", err)
+				}
+				devID := obj["device_id"].(string)
+				bat := obj["battery_pct"].(float64)
+				if prev, ok := lastBattery[devID]; ok {
+					// Battery only increases on recharge from < 5 to 100.
+					if bat > prev && !(prev < 5.1 && bat >= 99.0) {
+						t.Fatalf("device %s battery jumped up from %.2f to %.2f (split timeline across workers)", devID, prev, bat)
+					}
+				}
+				lastBattery[devID] = bat
+			}
+			if err := scanner.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if len(lastBattery) != tc.devices {
+				t.Fatalf("expected all %d devices to emit, got %d", tc.devices, len(lastBattery))
+			}
+		})
 	}
 }
 

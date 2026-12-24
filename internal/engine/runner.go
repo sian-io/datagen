@@ -244,7 +244,7 @@ func (r *BatchRunner) generateBlock(ctx context.Context, blockID uint64, blockSi
 		}
 		globalIdx := start + local
 		now := r.cfg.StartTime.Add(time.Duration(globalIdx) * time.Second)
-		ev := gen.Next(rng, now, blockID, uint64(local))
+		ev := gen.Next(rng, now, blockID, uint64(globalIdx))
 		emitted, delta := pipe.Apply(ev, rng, now)
 		events = append(events, emitted...)
 		total.Duplicates += delta.Duplicates

@@ -411,6 +411,37 @@ func TestBatchRunner_BoundedPendingBackpressure(t *testing.T) {
 	}
 }
 
+func TestBatchRunner_IoTReachesAllDevicesAboveBlockSize(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Rows = 12_000
+	cfg.IoTDevices = 12_000
+	cfg.Workers = 2
+	cfg.Seed = 42
+	cfg.SeedSet = true
+	cfg.ResolveDefaults()
+
+	fleet := iot.NewFleet(cfg.IoTDevices, cfg.Seed)
+	ms := &memSink{}
+	r := engine.NewBatchRunner(
+		cfg,
+		func(uint64) preset.Generator { return fleet.NewGenerator() },
+		func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+		ms,
+		nil,
+	)
+	if err := r.Run(context.Background()); err != nil {
+		t.Fatalf("BatchRunner.Run: %v", err)
+	}
+
+	seen := make(map[string]struct{}, cfg.IoTDevices)
+	for _, ev := range ms.events {
+		seen[ev.Fields["device_id"].(string)] = struct{}{}
+	}
+	if len(seen) != cfg.IoTDevices {
+		t.Fatalf("expected %d unique IoT devices, got %d", cfg.IoTDevices, len(seen))
+	}
+}
+
 func TestCoreDecoupling_NoUIOrCLIImports(t *testing.T) {
 	cmd := exec.Command("go", "list", "-f", "{{join .Imports \"\\n\"}}",
 		"github.com/sian-io/datagen/internal/engine/...",

@@ -141,7 +141,7 @@ func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) pre
 		g.session = sessionState{
 			active:    true,
 			stage:     0,
-			sessionID: "sess-" + preset.FormatUUID(rng)[:12],
+			sessionID: "sess-" + preset.FormatUUID(rng),
 			userID:    g.users[rng.IntN(len(g.users))],
 			prod:      g.pickProduct(rng),
 			quantity:  0,
@@ -152,7 +152,7 @@ func (g *Generator) Next(rng *rand.Rand, now time.Time, blockID, seq uint64) pre
 		case 1:
 			g.session.quantity = 1 + rng.IntN(5)
 		case 2:
-			g.session.orderID = "ord-" + preset.FormatUUID(rng)[:8]
+			g.session.orderID = "ord-" + preset.FormatUUID(rng)
 		}
 	}
 
