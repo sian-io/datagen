@@ -140,6 +140,15 @@ func (s *S3Sink) Flush() error {
 	return s.stage.Flush()
 }
 
+func (s *S3Sink) Abort() error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	defer os.Remove(s.tempPath)
+	return s.stage.Close()
+}
+
 func (s *S3Sink) Close() error {
 	if s.closed {
 		return nil

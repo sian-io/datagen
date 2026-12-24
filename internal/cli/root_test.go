@@ -147,6 +147,9 @@ func TestRunCmd_ContextCancellation(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
+	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
+		t.Fatalf("expected no orphan file at %s when ctx already canceled, stat err=%v", outPath, err)
+	}
 }
 
 func TestRunCmd_YAMLWithCLIZeroOverride(t *testing.T) {

@@ -32,6 +32,12 @@ type memSink struct {
 	bytes    atomic.Int64
 	flushed  atomic.Bool
 	closed   atomic.Bool
+	aborted  atomic.Bool
+}
+
+func (m *memSink) Abort() error {
+	m.aborted.Store(true)
+	return nil
 }
 
 func (m *memSink) Write(ev preset.Event) error {
@@ -188,8 +194,8 @@ func TestBatchRunner_CancellationAndSinkError(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("expected context.Canceled, got %v", err)
 		}
-		if !ms.flushed.Load() || !ms.closed.Load() {
-			t.Fatal("expected Flush and Close on cancellation")
+		if !ms.aborted.Load() {
+			t.Fatal("expected Abort on cancellation")
 		}
 	})
 
@@ -214,8 +220,68 @@ func TestBatchRunner_CancellationAndSinkError(t *testing.T) {
 		if !errors.Is(err, sentinel) {
 			t.Fatalf("expected %v, got %v", sentinel, err)
 		}
-		if !ms.flushed.Load() || !ms.closed.Load() {
-			t.Fatal("expected Flush and Close on sink error")
+		if !ms.aborted.Load() {
+			t.Fatal("expected Abort on sink error")
+		}
+	})
+}
+
+func TestBatchRunner_AbortsSinkOnCancelAndError(t *testing.T) {
+	t.Run("canceled context aborts", func(t *testing.T) {
+		cfg := config.DefaultConfig()
+		cfg.Rows = 100
+		cfg.Workers = 1
+		cfg.Seed = 42
+		cfg.SeedSet = true
+		cfg.ResolveDefaults()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		ms := &memSink{}
+		r := engine.NewBatchRunner(
+			cfg,
+			func(uint64) preset.Generator { return iot.New(5, cfg.Seed) },
+			func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+			ms,
+			engine.NewMetrics(cfg.Rows, time.Now()),
+		)
+		if err := r.Run(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+		if !ms.aborted.Load() {
+			t.Fatal("expected Abort() to be called on canceled batch run")
+		}
+		if ms.closed.Load() {
+			t.Fatal("expected Close() not to be called after Abort()")
+		}
+	})
+
+	t.Run("write error aborts", func(t *testing.T) {
+		cfg := config.DefaultConfig()
+		cfg.Rows = 100
+		cfg.Workers = 1
+		cfg.Seed = 42
+		cfg.SeedSet = true
+		cfg.ResolveDefaults()
+
+		sentinel := errors.New("boom")
+		ms := &memSink{failAt: 2, failErr: sentinel}
+		r := engine.NewBatchRunner(
+			cfg,
+			func(uint64) preset.Generator { return iot.New(5, cfg.Seed) },
+			func(uint64) *chaos.Pipeline { return chaos.NewPipeline() },
+			ms,
+			engine.NewMetrics(cfg.Rows, time.Now()),
+		)
+		if err := r.Run(context.Background()); !errors.Is(err, sentinel) {
+			t.Fatalf("expected %v, got %v", sentinel, err)
+		}
+		if !ms.aborted.Load() {
+			t.Fatal("expected Abort() to be called on failed batch run")
+		}
+		if ms.closed.Load() {
+			t.Fatal("expected Close() not to be called after Abort()")
 		}
 	})
 }

@@ -11,3 +11,7 @@ type Sink interface {
 type ByteCounter interface {
 	BytesWritten() int64
 }
+
+type Aborter interface {
+	Abort() error
+}

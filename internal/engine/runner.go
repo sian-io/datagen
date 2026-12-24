@@ -59,6 +59,12 @@ func (r *BatchRunner) Run(ctx context.Context) (firstErr error) {
 	bc, hasByteCounter := r.out.(sink.ByteCounter)
 
 	defer func() {
+		if firstErr != nil {
+			if aborter, ok := r.out.(sink.Aborter); ok {
+				recordErr(aborter.Abort())
+				return
+			}
+		}
 		recordErr(r.out.Flush())
 		recordErr(r.out.Close())
 		if r.metrics != nil && hasByteCounter {

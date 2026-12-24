@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -186,5 +187,43 @@ func TestS3Sink_CloseUploadsEvenIfJobContextCanceled(t *testing.T) {
 	}
 	if !uploaded {
 		t.Fatal("expected PutObject to execute during graceful shutdown")
+	}
+}
+
+func TestS3Sink_AbortRemovesTempFileWithoutUpload(t *testing.T) {
+	uploaded := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		uploaded = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	s, err := New(context.Background(), Options{
+		URI:       "s3://raw-zone/iot/aborted.ndjson",
+		Endpoint:  srv.URL,
+		Region:    "us-east-1",
+		Format:    "ndjson",
+		Preset:    "iot",
+		AccessKey: "k",
+		SecretKey: "s",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tempPath := s.tempPath
+	if err := s.Write(preset.Event{EventID: "e1", EventTime: time.Now(), IngestedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Abort(); err != nil {
+		t.Fatalf("Abort: %v", err)
+	}
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("expected temp file %s to be removed on Abort, stat err=%v", tempPath, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close after Abort: %v", err)
+	}
+	if uploaded {
+		t.Fatal("expected no PutObject upload after Abort")
 	}
 }

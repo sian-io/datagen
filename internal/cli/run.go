@@ -32,6 +32,9 @@ func runJobWithCtrl(ctx context.Context, cfg config.Config, metrics *engine.Metr
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	var genFactory engine.GeneratorFactory
 	var columns, criticalFields []string
