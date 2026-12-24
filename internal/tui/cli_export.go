@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sian-io/datagen/internal/config"
 )
@@ -75,6 +76,21 @@ func ExportCLI(cfg config.Config) string {
 	add("--seed", strconv.FormatUint(cfg.Seed, 10))
 	if cfg.Workers > 0 {
 		add("--workers", strconv.Itoa(cfg.Workers))
+	}
+	if cfg.StartTimeSet && !cfg.StartTime.IsZero() {
+		add("--start-time", cfg.StartTime.UTC().Format(time.RFC3339))
+	}
+	defaults := config.DefaultConfig()
+	if cfg.Preset == "iot" && cfg.IoTDevices > 0 && cfg.IoTDevices != defaults.IoTDevices {
+		add("--iot-devices", strconv.Itoa(cfg.IoTDevices))
+	}
+	if cfg.Preset == "ecommerce" {
+		if cfg.EcommerceUsers > 0 && cfg.EcommerceUsers != defaults.EcommerceUsers {
+			add("--ecommerce-users", strconv.Itoa(cfg.EcommerceUsers))
+		}
+		if cfg.EcommerceProducts > 0 && cfg.EcommerceProducts != defaults.EcommerceProducts {
+			add("--ecommerce-products", strconv.Itoa(cfg.EcommerceProducts))
+		}
 	}
 
 	if cfg.Chaos.DuplicateRate > 0 {

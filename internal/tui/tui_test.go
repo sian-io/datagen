@@ -43,6 +43,35 @@ func TestExportCLI_RoundtripAndShellQuoting(t *testing.T) {
 	}
 }
 
+func TestExportCLI_IncludesStartTimeAndPresetSizes(t *testing.T) {
+	iotCfg := config.DefaultConfig()
+	iotCfg.Preset = "iot"
+	iotCfg.StartTimeSet = true
+	iotCfg.StartTime = time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	iotCfg.IoTDevices = 250
+	gotIoT := ExportCLI(iotCfg)
+	if !strings.Contains(gotIoT, "--start-time 2025-06-01T00:00:00Z") || !strings.Contains(gotIoT, "--iot-devices 250") {
+		t.Fatalf("expected --start-time and --iot-devices in %q", gotIoT)
+	}
+
+	ecoCfg := config.DefaultConfig()
+	ecoCfg.Preset = "ecommerce"
+	ecoCfg.EcommerceUsers = 5000
+	ecoCfg.EcommerceProducts = 50
+	gotEco := ExportCLI(ecoCfg)
+	if !strings.Contains(gotEco, "--ecommerce-users 5000") || !strings.Contains(gotEco, "--ecommerce-products 50") {
+		t.Fatalf("expected ecommerce size flags in %q", gotEco)
+	}
+
+	defCfg := config.DefaultConfig()
+	gotDef := ExportCLI(defCfg)
+	for _, omitted := range []string{"--start-time", "--iot-devices", "--ecommerce-users", "--ecommerce-products"} {
+		if strings.Contains(gotDef, omitted) {
+			t.Fatalf("did not expect default flag %s in %q", omitted, gotDef)
+		}
+	}
+}
+
 func TestDashboardModel_TickCompleteAndCancel(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Rows = 100
