@@ -72,6 +72,7 @@ func New(opts Options) (*KafkaSink, error) {
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(opts.Brokers...),
 		kgo.DefaultProduceTopic(opts.Topic),
+		kgo.AllowAutoTopicCreation(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create kafka client: %w", err)
